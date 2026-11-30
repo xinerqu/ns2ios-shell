@@ -97,6 +97,14 @@ cp -R "$APP" "$A" || die "copy the app"; A=$O/app
 # What must not be in the shell. The packer writes all of these into the app it produces.
 for p in romfs msl aoc Frameworks; do [ -e "$A/$p" ] && die "the shell must not carry $p/"; done
 rm -rf "$A/_CodeSignature" "$A/embedded.mobileprovision"
+# The app's own executable is the host, and it is now the biggest thing in the package (every backend, the shader
+# rewriter and the save sync are linked into one binary). Strip its local symbols before it is signed: the debug
+# symbols of a Release build are several MB, they never reach a player, and the strip below happens on an unsigned
+# copy (the ad hoc signature comes after it, and would be invalidated by any change to the binary).
+EXE="$A/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$A/Info.plist" 2>/dev/null)"
+[ -f "$EXE" ] || die "no executable at $EXE (CFBundleExecutable from Info.plist)"
+strip -x "$EXE" > "$O/strip.log" 2>&1 || { cat "$O/strip.log"; die "strip -x $EXE"; }
+t "executable: $(( $(stat -f %z "$EXE") / 1024 )) KB after strip"
 # Which build this is. host/main.c logs Info.plist's DMCommit at boot, and before this stamp every shell's log said "build:
 # commit not recorded" -- a crash in a player's log could not be traced to a release at all. Upstream's build_ipa.sh writes
 # the same key for a game build, from the checkout it builds in; a shell is a CI checkout of this fork rebased on one
@@ -135,8 +143,11 @@ grep -q 'increased-memory-limit' "$O/entitlements.txt" \
 t "entitlement: $(tr -d '\n' < "$O/entitlements.txt" | sed 's/  */ /g')"
 n=$(otool -l "$A/DmIOS" | grep -c -E 'sectname __dm|segname __DM'); [ "$n" = 0 ] || die "the shell executable still has $n module image sections"
 # dm/font is ours (the shared-font stand-ins: Arial Unicode alone is ~23 MB), so it is exempt from the size check; anything else big
-# would be game content that slipped in (a shader library, the RomFS).
-big=$(find "$A" -type f -size +8M -not -path '*/dm/font/*' | head -5); [ -z "$big" ] || die "the shell carries files larger than 8 MB outside dm/font: $big"
+# would be game content that slipped in (a shader library, the RomFS). The executable is the host itself, not game content: its
+# size follows upstream's code (it passed 8 MB with the 2026-11-30 base), so it has its own ceiling -- high enough not to fire
+# on a normal move, low enough that a backend linked in twice is still caught.
+big=$(find "$A" -type f -size +8M -not -path '*/dm/font/*' -not -path "$EXE" | head -5); [ -z "$big" ] || die "the shell carries files larger than 8 MB outside dm/font: $big"
+sz=$(stat -f %z "$EXE"); [ "$sz" -le $((16 * 1024 * 1024)) ] || die "the shell executable is $((sz / 1048576)) MB, over the 16 MB ceiling: something is linked in twice"
 # What this shell can do, recorded for the packer. The packer writes call sites into the game's modules whose kind is
 # dispatched in host/hle.c, and a shell built before a kind existed dies on the phone with "unknown gate kind <k>" the
 # moment the module loads -- which is exactly what an old shell zip plus a new packer does. So list the kinds from the code
