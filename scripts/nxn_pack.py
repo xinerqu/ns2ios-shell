@@ -3242,6 +3242,17 @@ def main():
         pkg_dir, tb, diff = step_shaders(dirs, versions, gdir, tables, work, tid, a.force)
         lap('split the shaders out of the game files')
         prune_shader_cache(work)
+        # A profile no longer carries the split tables (upstream generates them at build time since 2026-11-30 and keeps
+        # only what cannot be derived), but the translator reads the PROFILE's copies -- dmsh_build.py stops on "no answer
+        # table" without shader_facts.tsv, dmsh_fetch reads bf_want.tsv -- so this run's tables are written into the
+        # profile before anything compares or reads them. Only the files that are missing: a profile that still carries
+        # its own keeps them, and a difference there is still reported below.
+        filled = [f.name for f in sorted(tb.glob('*.tsv')) if not (gdir / f.name).exists()]
+        for n in filled: shutil.copyfile(tb / n, gdir / n)
+        if filled:
+            say('profile %s takes %d table(s) from this run\'s split: %s'
+                % (gdir.name, len(filled), ', '.join(filled)))
+        diff = [n for n in diff if n not in filled]
         # shader_facts.tsv is the exception: the split merges the profile's shader_facts_manual.tsv into it, and the
         # translator reads the profile's table, so a difference there is written back below (upstream writes it back too
         # when the profile is provisional). The other tables are the ones dmsh_build.py indexes its package with, so a
