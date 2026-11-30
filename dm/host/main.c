@@ -9,6 +9,10 @@
 #include <sys/sysctl.h>
 #include <sys/time.h>
 #include <unistd.h>
+// The game this host is playing, for the log's "profile" field: the game-free shell compiles the placeholder profile, so
+// DM_GAME_ID there is 0000000000000000 and every log from the phone named the placeholder instead of the game (2026-11-30).
+// The front end sets DM_NVN_TID from the game's own framework (main.m, the same value nvn_mtl.m's shell_tid reads).
+static const char *dm_boot_tid(void) { const char *e = getenv("DM_NVN_TID"); return e && *e ? e : DM_GAME_ID; }
 void probe_install(void); void hid_keys_init(void); void stubs_report(void); void crash_install(void); void guest_thread_init(void); void guest_gate_stack(int own_stack); uint32_t svc_thread_main_init(void);
 typedef void (*fn0)(void); typedef void (*fn2)(uint64_t, uint64_t); typedef void (*fnp)(void *);
 static void *req(const char *n){ void *p=guest_sym(n); if(!p) die("missing symbol %s", n); return p; }
@@ -175,10 +179,6 @@ void dm_host_preload_start(int argc, char **argv) {
     pthread_attr_t a; pthread_attr_init(&a); pthread_attr_setstacksize(&a, 8 << 20);
     if (pthread_create(&g_pre.th, &a, preload_thread, NULL)) die("dm_host_preload_start: cannot start the thread");
 }
-// The game this host is playing, for the log's "profile" field: the game-free shell compiles the placeholder profile, so
-// DM_GAME_ID there is 0000000000000000 and every log from the phone named the placeholder instead of the game (2026-11-30).
-// The front end sets DM_NVN_TID from the game's own framework (main.m, the same value nvn_mtl.m's shell_tid reads).
-static const char *dm_boot_tid(void) { const char *e = getenv("DM_NVN_TID"); return e && *e ? e : DM_GAME_ID; }
 int main(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[1], "--check-tables")) { int dm_check_tables(void); return dm_check_tables(); }   // build-time check of the linked __DATA,swforce table (loader.c)
     { int mtl_pso_prebuild_tool(void); int r = mtl_pso_prebuild_tool(); if (r) return r == 2; }   // DM_PSO_PREBUILD=tool: what a first start would build, made with no game (nvn_mtl.m)
