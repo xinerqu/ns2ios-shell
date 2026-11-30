@@ -304,30 +304,15 @@ jobs:
             git clone --depth 1 https://github.com/seedds/nxnative.git up
             UP=$(git -C up rev-parse HEAD)
             echo "upstream commit $UP"
-            # The fork declares its differences against ITS OWN BASE (.shell-base.txt), the commit its patches were made
-            # against -- not against upstream's head. Upstream commits every few minutes (678 commits in six days on
-            # 2026-11-30), and a fork a few commits behind is not broken: what must hold is that every difference from the
-            # base is declared, and that the patches still apply to the tree being built (the loop below fails loudly when
-            # they do not). A second shallow clone at the base is what the check runs on; the tree below is still
-            # assembled on upstream's head.
-            BASE=$(cut -c1-40 fork/.shell-base.txt 2>/dev/null || true)
-            echo "fork base $BASE"
-            if [ -n "$BASE" ] && [ "$BASE" != "$UP" ]; then
-              git clone --depth 1 https://github.com/seedds/nxnative.git upbase
-              git -C upbase fetch --depth 1 origin "$BASE"
-              git -C upbase checkout -q FETCH_HEAD
-            else
-              cp -a up upbase
-            fi
-            echo "::group::check the tree against the base"
-            # Before anything is copied onto it: every difference this fork has from that base must be declared in
-            # .shell-overlay.txt, or the change is in this tree and not in the shell, with nothing failing.
-            python3 fork/scripts/check_tree.py fork upbase
+            # Before anything is copied onto it: every difference this fork has from upstream must be declared in
+            # .shell-overlay.txt, or the change is in this tree and not in the shell, with nothing failing. Runs on the
+            # clone, which is upstream untouched; after the copies below it would be comparing the fork with itself.
+            python3 fork/scripts/check_tree.py fork up
             # The same idea for the packer's own arguments: every nx_extract option upstream's build script passes must be
             # passed by fork/scripts/nxn_pack.py too, or explained in that script. A missing option is invisible in the
             # package -- 2026-11-06: this packer unpacked a loose RomFS and packed it into an image afterwards, 16 minutes
             # of Tears of the Kingdom that the upstream script never pays, while every shape assertion passed.
-            python3 fork/scripts/check_reference_calls.py fork upbase
+            python3 fork/scripts/check_reference_calls.py fork up
             # Apply this fork onto the upstream tree. Files this fork adds are copied; files it modifies are patched, so an
             # upstream edit elsewhere in the same file survives instead of being overwritten by a whole-file copy.
             while IFS= read -r line; do
