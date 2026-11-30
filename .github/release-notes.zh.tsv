@@ -229,3 +229,6 @@ Base to 2c70d9d3: three upstream commits, no conflicts	补丁基准再移到上�
 Base to c3ff3e79: bound the iOS startup prewarm	补丁基准再移到上游 c3ff3e79（iOS 启动预热加上界），无冲突
 ci: check the tree against the fork's base, not upstream's head	CI：整棵树的差异改为对照本仓库的补丁基准，而不是上游 HEAD——上游十几分钟一个提交，落后一个提交就红不是缺陷；补丁打不上仍然照红
 host: the game's own title ID at run time, so a library is not refused as "built for game X, not 0000000000000000"	运行时游戏 ID：壳编的是占位 profile，游戏自己的着色器库会被判「built for game X, not 0000000000000000」而拒收，连带 c1_full.tsv 失效、每个 c1 退回 64 KiB；现在由前端从游戏框架名取出真实 title ID
+Revert the CI check against the base: the packer sync keeps the tree level with upstream's head	撤回「CI 对照补丁基准」那条改动：自动同步任务会把打包器副本更新到构建时的上游，下一次构建反而把它们看成未声明的漂移；对照上游 HEAD 才是同步任务能保持为真的东西
+Sync the docs upstream changed under the bot's sync	补同步上游在这期间改过的 5 篇文档（自动同步只覆盖打包器副本，不含 docs/）
+main.c: define dm_boot_tid above its first use	修编译：把日志用的 dm_boot_tid 定义移到首次使用之前（iOS 那边每个编译单元都会报隐式声明）
