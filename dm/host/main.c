@@ -118,7 +118,7 @@ static void host_preload(int argc, char **argv) {
     {   // Which build this is: the commit the packer stamped into the app (DMCommit; a run outside an app has none), the shader chain the host loads, the profile
         CFBundleRef b = CFBundleGetMainBundle(); CFTypeRef c = b ? CFBundleGetValueForInfoDictionaryKey(b, CFSTR("DMCommit")) : NULL; char cs[64] = "not recorded";
         if (c && CFGetTypeID(c) == CFStringGetTypeID()) CFStringGetCString((CFStringRef)c, cs, sizeof cs, kCFStringEncodingUTF8);
-        LOG("build: commit %s, shader chain %s, profile %s", cs, DMSH_CHAIN, DM_GAME_ID);
+        LOG("build: commit %s, shader chain %s, profile %s", cs, DMSH_CHAIN, dm_boot_tid());
     }
     const char *race = getenv("DM_TEST_KEYRACE");
     if (race && *race) {
@@ -175,6 +175,10 @@ void dm_host_preload_start(int argc, char **argv) {
     pthread_attr_t a; pthread_attr_init(&a); pthread_attr_setstacksize(&a, 8 << 20);
     if (pthread_create(&g_pre.th, &a, preload_thread, NULL)) die("dm_host_preload_start: cannot start the thread");
 }
+// The game this host is playing, for the log's "profile" field: the game-free shell compiles the placeholder profile, so
+// DM_GAME_ID there is 0000000000000000 and every log from the phone named the placeholder instead of the game (2026-11-30).
+// The front end sets DM_NVN_TID from the game's own framework (main.m, the same value nvn_mtl.m's shell_tid reads).
+static const char *dm_boot_tid(void) { const char *e = getenv("DM_NVN_TID"); return e && *e ? e : DM_GAME_ID; }
 int main(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[1], "--check-tables")) { int dm_check_tables(void); return dm_check_tables(); }   // build-time check of the linked __DATA,swforce table (loader.c)
     { int mtl_pso_prebuild_tool(void); int r = mtl_pso_prebuild_tool(); if (r) return r == 2; }   // DM_PSO_PREBUILD=tool: what a first start would build, made with no game (nvn_mtl.m)

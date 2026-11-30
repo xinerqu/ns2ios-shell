@@ -218,6 +218,11 @@ static NSString *shell_game_dm_for(NSString *doc, NSString *want_tid, char *err,
         setenv("DM_MSL_DIR", [game stringByAppendingPathComponent:@"msl"].fileSystemRepresentation, 1);
         NSString *shmap = [fwdm stringByAppendingPathComponent:@"shader_map.tsv"];
         if ([fm fileExistsAtPath:shmap]) setenv("DM_NVN_SHMAP", shmap.fileSystemRepresentation, 1);
+        // Which game's shader library this is: the library's stamp names the game it was built for, and the game-free shell
+        // compiles the placeholder profile, so the host would refuse a good library as "built for game <id>, not
+        // 0000000000000000" and give every c1 its own 64 KiB (a 2026-11-30 log of Tears of the Kingdom). nvn_mtl.m's
+        // shell_tid() reads this first, DM_GAME_ID second.
+        setenv("DM_NVN_TID", tid.UTF8String, 1);
         setenv("DM_ROMFS", romfs.fileSystemRepresentation, 1);
         if ([fm fileExistsAtPath:aoc]) setenv("DM_AOC_DIR", aoc.fileSystemRepresentation, 1);
         NSString *pso = [game stringByAppendingPathComponent:@"pso"];   // the offline pipeline archive, when the packer moved one here

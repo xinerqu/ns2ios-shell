@@ -78,8 +78,19 @@ static const char *shell_chain(void) {
     return DMSH_CHAIN;
 }
 #define DM_CHAIN shell_chain()
+// The game this host is running, for the library's stamp: the game-free shell compiles the placeholder profile, so DM_GAME_ID
+// there is 0000000000000000 and a good library is refused as "built for game <id>, not 0000000000000000" -- and with it
+// c1_full.tsv / cb_extent.tsv, so every c1 gets its own 64 KiB (Tears of the Kingdom, 2026-11-30). The front end knows the
+// title ID (main.m sets DM_NVN_TID from the game's own framework); without it the compiled-in id stands, as before.
+static const char *shell_tid(void) {
+    static const char *v; static int once;
+    if (!once) { once = 1; const char *e = getenv("DM_NVN_TID"); v = e && *e ? e : DM_GAME_ID; }
+    return v;
+}
+#define DM_TID shell_tid()
 #else
 #define DM_CHAIN DMSH_CHAIN
+#define DM_TID DM_GAME_ID
 #endif
 // Texture slot table per stage: 0-127 the combined handles (nvnCommandBufferBindTexture), 128-255 the separate texture binds (NVN_SEPTEX_SLOT0, nvn_obj.h)
 #define NTEX 256
@@ -8897,7 +8908,7 @@ static BOOL table_head_ok(NSString *head, NSString *want) {
 static void shmap_read(void) {
     if (g_shmap) return;
     const char *e = getenv("DM_NVN_SHMAP");
-    NSString *path = e ? @(e) : exe_rel([NSString stringWithFormat:@"../games/%s/shader_map.tsv", DM_GAME_ID].UTF8String);   // default: the current game profile folder (Mac: dm/games/<id>; on iOS main.m sets DM_NVN_SHMAP)
+    NSString *path = e ? @(e) : exe_rel([NSString stringWithFormat:@"../games/%s/shader_map.tsv", DM_TID].UTF8String);   // default: the current game profile folder (Mac: dm/games/<id>; on iOS main.m sets DM_NVN_SHMAP)
     NSString *txt = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
     if (!txt) MDIE("cannot read the shader map %s (DM_NVN_SHMAP can name another)", path.UTF8String);
     g_shmap = [NSMutableDictionary dictionary];
@@ -8930,7 +8941,7 @@ static void shmap_read(void) {
         if (c.count == 2 && [c[0] isEqual:@"game"]) st_game = c[1]; else if (c.count == 2 && [c[0] isEqual:@"inputs"]) st_inputs = c[1];
     }
     if (!st_inputs) MLOG("[RED] shader library %s has no stamp (inputs.tsv): no full dmsh_build.py run made it as it is, so c1_full.tsv and cb_extent.tsv are not taken", g_msl_dir.UTF8String);
-    else if (st_game && ![st_game isEqual:@(DM_GAME_ID)]) MLOG("[RED] shader library %s was built for game %s, not %s", g_msl_dir.UTF8String, st_game.UTF8String, DM_GAME_ID);
+    else if (st_game && ![st_game isEqual:@(DM_TID)]) MLOG("[RED] shader library %s was built for game %s, not %s", g_msl_dir.UTF8String, st_game.UTF8String, DM_TID);
     else MLOG("shader library stamp: game %s, inputs %s", st_game.UTF8String, st_inputs.UTF8String);
     NSString *cp = [[path stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"c1_full.tsv"];   // Same directory as the mapping table (Mac: dm/games/<id>; iOS: dm/ inside the App, copied along by build_ipa.sh)
     NSString *ct = cp ? [NSString stringWithContentsOfFile:cp encoding:NSUTF8StringEncoding error:nil] : nil;
