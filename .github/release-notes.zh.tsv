@@ -221,3 +221,11 @@ Read a RomFS file through a buffer its size asks for: an 8 KiB buffer took eight
 Base to 04811a63: one upstream commit (pool marks test their bit with a plain load) right after the last move, so the push run's check_tree stays green	基座跟到 04811a63（上游一个提交：pool marks 用普通 load 测位）
 Take a space in the work path as seriously as a Chinese character, and let a refused unit keep its source as the library: Big Brain Academy lost every vertex library to Apple's metal splitting an argument at the space	修「游戏目录名带空格就打不了包」：Apple 的 Windows metal 把带空格的路径拆成两个参数，每次编译都报 no input files、全部退回源码；而退回时 unit（顶点/几何/计算着色器的库）什么都不写，2 125 个着色器里少了 973 个。现在空格和非 ASCII 一样挂 ASCII 别名，unit 编译失败也保留源码库（手机自己编，照样能画）
 Cheats: a game's codes land in that game's folder, and its own table marks the instruction patches	金手指：库页粘贴的代码现在写进这个游戏自己的目录，改数值/改代码的标记和「允许改代码」也恢复了，每个游戏各存一份
+Base to e01a142e: 678 upstream commits, the fork keeps its valve, window model and no-compiler route	把补丁基准移到上游 e01a142e（六天 678 个提交）：超分键改为运行期从着色器映射表读，我们那条 DM_NVN_UPSCALER_KEYS 访问器退役；mesh 管线预建随上游改成在绘制时建；内存阀门、池窗口、不依赖 Mac 编译器的路线全部保留。支持游戏 230 → 325 款
+Base to e4183086: redo the merge with the fork tree as "ours" -- 17 files had lost upstream's changes	重做那次合并：上一版漏写了 17 个「无冲突」文件的合并结果，等于把上游在这些文件里的改动改了回去（hle_svc.c 丢了 GetInfo 输出寄存器）；这次以补丁前的树为 ours 全量重做，并连带合入上游之后的 4 个提交
+shell_build.sh: strip the host and give the executable its own ceiling	壳的可执行文件在签名前 strip -x（Release 的调试符号几 MB，玩家用不到）；8 MB 体积闸继续管「游戏内容混进壳」，可执行文件单列 16 MB 上限。壳包 8 MB+ → 5.55 MB
+nxn_pack.py: write this run's split tables into a profile that no longer carries them	打包器：上游不再提交构建期生成的着色器表，而翻译器读的是 profile 里那份，缺表会以 no answer table 停住；现在把本次 split 的表补进 profile（只补缺失的，已有的不动）
+Base to 2c70d9d3: three upstream commits, no conflicts	补丁基准再移到上游 2c70d9d3（预热清单、NBA 2K26 60 fps、nro_optional 默认值），无冲突
+Base to c3ff3e79: bound the iOS startup prewarm	补丁基准再移到上游 c3ff3e79（iOS 启动预热加上界），无冲突
+ci: check the tree against the fork's base, not upstream's head	CI：整棵树的差异改为对照本仓库的补丁基准，而不是上游 HEAD——上游十几分钟一个提交，落后一个提交就红不是缺陷；补丁打不上仍然照红
+host: the game's own title ID at run time, so a library is not refused as "built for game X, not 0000000000000000"	运行时游戏 ID：壳编的是占位 profile，游戏自己的着色器库会被判「built for game X, not 0000000000000000」而拒收，连带 c1_full.tsv 失效、每个 c1 退回 64 KiB；现在由前端从游戏框架名取出真实 title ID
