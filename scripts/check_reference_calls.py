@@ -33,6 +33,8 @@ EXPLAINED = {
     '--app': 'a package holding several games, and the program of a multi-program application: multi-program games are '
              'not supported (TODO 10), so every call names one package',
     '--program': 'the program inside a multi-program application: same as --app',
+    '--list': 'nx_extract listing a multi-program application\'s program NCAs (headers only) so upstream can pack each '
+              'one: our route packages one program per package (TODO 10), so there is nothing to list',
     '--contents': 'the content metas of a merged package (base + update + DLC in one file). Not supported here: such a '
                   'package is packed one part at a time by the user, or not at all',
 }

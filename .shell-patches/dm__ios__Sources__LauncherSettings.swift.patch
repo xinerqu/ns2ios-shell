@@ -1,7 +1,7 @@
 diff --git a/dm/ios/Sources/LauncherSettings.swift b/dm/ios/Sources/LauncherSettings.swift
 --- a/dm/ios/Sources/LauncherSettings.swift
 +++ b/dm/ios/Sources/LauncherSettings.swift
-@@ -55,9 +55,12 @@
+@@ -65,9 +65,12 @@
      @Published var values: [String: String] = [:]
  
      private let defaults: UserDefaults
@@ -15,30 +15,36 @@ diff --git a/dm/ios/Sources/LauncherSettings.swift b/dm/ios/Sources/LauncherSett
          self.settings = settings
          let env = ProcessInfo.processInfo.environment
          fromLaunch = Set((env["DM_ENV_LAUNCH_KEYS"] ?? "").split(separator: " ").map(String.init))
-@@ -66,7 +69,7 @@
-         if ignoreSaved { fputs("launcher: saved choices ignored (DM_SAVED_CHOICES=0)\n", stderr) }
+@@ -77,12 +80,12 @@
          for s in settings {
-             if fixed.contains(s.env), let v = env[s.env] { values[s.env] = v; continue }
--            let saved = ignoreSaved ? nil : defaults.object(forKey: "launcher." + s.env) as? String   // a string, as launcher.c reads it: not string(forKey:), which turns a number into one
-+            let saved = ignoreSaved ? nil : defaults.object(forKey: key(s.env)) as? String   // a string, as launcher.c reads it: not string(forKey:), which turns a number into one
-             values[s.env] = saved.flatMap { s.accepts($0) ? $0 : nil } ?? s.def   // a saved choice the game no longer offers: its default
-         }
+             if fixed.contains(s.env), let v = env[s.env] {
+                 values[s.env] = v
+-                if !ignoreSaved, let saved = defaults.object(forKey: "launcher." + s.env) as? String {
++                if !ignoreSaved, let saved = defaults.object(forKey: key(s.env)) as? String {   // key(): this app's prefix, one game's choices never reach another's
+                     fputs("launcher: saved choice \(s.env)=\(saved) not used: \(s.env)=\(v) is set (\(fromLaunch.contains(s.env) ? "launch environment" : "env file"))\n", stderr)
+                 }
+                 continue
+             }
+-            if !ignoreSaved, let raw = defaults.object(forKey: "launcher." + s.env) {
++            if !ignoreSaved, let raw = defaults.object(forKey: key(s.env)) {
+                 if let saved = raw as? String {   // a string: not string(forKey:), which turns a number into one
+                     if s.accepts(saved) {
+                         values[s.env] = saved
+@@ -157,6 +160,12 @@
+         fputs("launcher: settings reset to the game's defaults\n", stderr)
      }
-@@ -108,6 +111,12 @@
  
-     // Before the game starts: every setting not set by an env file goes into the environment (DM_LANG replaces the packed language main.m set as a default). Only a choice that
-     // differs from the game's default is stored: a setting the player left at its default follows the defaults of a later build (the settings it was tested with)
 +    // Saves what this screen shows, without putting it in the environment: the library's own settings page uses it, and the environment is
 +    // set by applySaved() when the game starts -- after main.m has read the game's dm/env.txt, whose values must win.
 +    func save() {
 +        for s in settings where !fixed.contains(s.env) { store(s, values[s.env] ?? s.def) }
 +    }
 +
-     func apply() {
-         for s in settings {
-             let v = values[s.env] ?? s.def
-@@ -116,8 +125,10 @@
-             setenv(s.env, v, 1); fputs("launcher: \(s.env)=\(v)\(s.isDefault(v) ? "" : " (changed)")\n", stderr)
+     // Before the game starts: every setting not fixed by the launch environment or an env file goes into the environment (DM_LANG replaces the packed language main.m set as a default).
+     // With persist=true (Play), only a choice that differs from the game's default is stored so a setting the player left at its default follows a later build's tested defaults.
+     // With persist=false (no window: DM_LAUNCHER=0, --no-launcher, or "Show this window at launch" off), the same resolved values (saved choices, else launcher.json defaults) go into the
+@@ -171,8 +180,10 @@
+             fputs("launcher: \(s.env)=\(v)\(tag)\n", stderr)
          }
      }
 +    // The key a choice is saved under: "<prefix>launcher.<env>". Empty prefix = the one-game app, the key it always used.

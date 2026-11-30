@@ -3,7 +3,7 @@
 Generated from `dm/games/*/game.tsv` by `dm/tools/supported_list.py` — do not edit by hand.  
 本页由 `dm/tools/supported_list.py` 从 `dm/games/*/game.tsv` 生成，请勿手动修改。
 
-**230 款游戏。** 文件名不重要——打包器从包内容识别游戏，在下表里对上 title ID 就够了。
+**324 款游戏。** 文件名不重要——打包器从包内容识别游戏，在下表里对上 title ID 就够了。
 
 - **IPA 体积** ≈ 你的 NSP/XCI 体积 + 约 16 MB（壳本身）。游戏文件在包里是原样存放的，不再压缩。
 - **首次启动**要编译着色器：打包时只把 Switch 的着色器翻译成 Metal 源码，编译在手机上做（之后有缓存）。几秒到大作几分钟，启动时有进度页。
@@ -18,35 +18,52 @@ Generated from `dm/games/*/game.tsv` by `dm/tools/supported_list.py` — do not 
 | 13 Sentinels: Aegis Rim | `01003FC01670C000` | 1.10 |  |
 | 13 Sentinels: Aegis Rim (Asia) | `01008D7016438000` | 1.00 |  |
 | 13 Sentinels: Aegis Rim (Japan) | `010045C014650000` | 1.00 |  |
+| A Little to the Left | `0100354017668000` | 3.6.0 | 60 fps |
 | Absolum | `0100A83022A22000` | 1.1.2（也可 1.1.1） |  |
 | Ace Angler: Fishing Spirits | `01007C50132C8000` | 1.2.3 |  |
 | Ace Attorney Investigations Collection | `010005501E68C000` | 1.0.0.2 |  |
+| ACE COMBAT™7: SKIES UNKNOWN DELUXE EDITION | `0100E3401D660000` | 1.0.0 | 60 fps |
 | Advance Wars 1+2: Re-Boot Camp | `0100300012F2A000` | 1.0.0 |  |
 | AI: THE SOMNIUM FILES | `010089B00D09C000` | 1.0.1 |  |
 | AI: THE SOMNIUM FILES - nirvanA Initiative | `0100713016CCC000` | 1.0.2 |  |
+| Alien: Isolation | `010075D00E8BA000` | 1.1.5_64113 | 60 fps |
 | Animal Crossing: New Horizons | `01006F8002326000` | 3.0.3 |  |
 | ANIMAL WELL | `010020D01AD24000` | 1.0.10 |  |
+| Aokana - Four Rhythms Across the Blue | `0100990011866000` | 1.01 |  |
+| Apollo Justice: Ace Attorney Trilogy | `010020D01B890000` | 1.0.1 | 60 fps |
 | Assassin's Creed® Ⅲ Remastered | `01007F600B134000` | 1.0.0 | 60 fps |
 | ASTRAL CHAIN | `01007300020FA000` | 1.0.1 | 60 fps |
+| Atelier Ryza 2: Lost Legends & the Secret Fairy | `01009A9012022000` | 1.0.7 |  |
+| Atelier Ryza 3: Alchemist of the End & the Secret Key | `010095E018944000` | 1.6.0 | 60 fps |
 | Atelier Ryza: Ever Darkness & the Secret Hideout DX | `0100199023B2E000` | 1.2.0 |  |
+| Axiom Verge | `0100052004384000` | 1.0.3 |  |
 | Baba Is You | `01002CD00A51C000` | 1.0.12 |  |
 | Balatro | `0100CD801CE5E000` | 1.1.3 | handheld |
 | BALL x PIT | `010086A022444000` | 1.293 |  |
 | Bastion | `010038600B27E000` | 1.0.0 |  |
+| Baten Kaitos I & II HD Remaster | `0100C07018CA6000` | 1.0.3 | 暂不支持（多程序合集） |
+| Batman: Arkham Asylum | `0100E870163CA000` | 1.0.1 |  |
 | Batman: Arkham Knight | `0100ACD0163D0000` | 1.0.5 |  |
 | Bayonetta | `010076F0049A2000` | 1.1 |  |
 | Bayonetta 2 | `01007960049A0000` | 1.2 |  |
 | Bayonetta 3 | `01004A4010FEA000` | 1.2.0 | 暂不支持 |
+| Bayonetta Origins: Cereza and the Lost Demon | `0100CF5010FEC000` | 1.0.0 |  |
 | Big Brain Academy: Brain vs. Brain | `0100620012D6E000` | 1.2.0 | handheld |
+| BioShock 2 Remastered | `01002620102C6000` | 1.0.2 |  |
 | BioShock Remastered | `0100AD10102B2000` | 1.0.2 |  |
 | Blasphemous | `0100698009C6E000` | 1.0.8 |  |
 | Blasphemous 2 | `010040801A4C8000` | 1.0.8 |  |
 | Bloodstained: Curse of the Moon | `01004B800AF5A000` | 1.1.1 |  |
 | Bloodstained: Curse of the Moon 2 | `01004680124E6000` | 1.3.2 |  |
 | Bloodstained: Ritual of the Night | `0100BF500207C000` | 1.60 | 60 fps |
+| Bluey's Happy Snaps | `01005970258FE000` | 1.0.6 | 60 fps |
+| Bluey's Quest For The Gold Pen | `0100EF802631A000` | 1.0.4 |  |
+| Bluey: The Videogame | `01008C2019598000` | 1.0.13 |  |
+| Boomerang Fu | `010081A00EE62000` | 1.3.7 |  |
 | Borderlands: Game of the Year Edition | `010064800F66A000` | 1.0.2 | 60 fps |
 | Brain Memory Training Academy | `0100F5D01DA3A000` | 1.0.0 |  |
 | BRAVELY DEFAULT Ⅱ | `01006DC010326000` | 1.0.0 | 60 fps |
+| Bridge Constructor Portal | `010016E004796000` | 1.1 | handheld |
 | Burnout Paradise Remastered | `0100DBF01000A000` | 1.0.0 |  |
 | Captain Toad: Treasure Tracker | `01009BF0072D4000` | 1.4.2 | handheld |
 | CAPTAIN TSUBASA 2: WORLD FIGHTERS | `01009720213B0000` | 1.0.6 | 60 fps |
@@ -54,13 +71,21 @@ Generated from `dm/games/*/game.tsv` by `dm/tools/supported_list.py` — do not 
 | Catherine: Full Body | `0100BF00112C0000` | 1.0.1a |  |
 | Celeste | `01002B30028F6000` | 1.4.1.1 |  |
 | Chained Echoes | `0100C510166F0000` | 1.1.1 |  |
+| Clubhouse Games: 51 Worldwide Classics | `010047700D540000` | 1.0.0 | handheld |
 | Cozy Land | `0100777022394000` | 1.0.0 |  |
 | Cult of the Lamb | `01002E7016C46000` | 1.5.28 |  |
 | Cuphead | `0100A5C00D162000` | 1.3.7 |  |
+| Cyberpunk 2077 | `0400DDB020648000` | v262144 |  |
 | Cytus α | `010063100B2C2000` | 1.0.6 | handheld |
+| Danganronpa 2: Goodbye Despair Anniversary Edition | `010083A014174000` | 1.0.1 |  |
+| Danganronpa S: Ultimate Summer Camp | `0100DF3014170000` | 1.0.3 |  |
+| Danganronpa V3: Killing Harmony Anniversary Edition | `010063F014176000` | 1.0.2 | 60 fps |
+| Danganronpa: Trigger Happy Havoc Anniversary Edition | `0100812014172000` | 1.0.1 |  |
 | DARK SOULS: REMASTERED | `01004AB00A260000` | 1.0.3 |  |
 | DAVE THE DIVER | `010097F018538000` | v1.0.6.1267 |  |
 | Dead Cells | `0100646009FBE000` | 1.25.0 |  |
+| Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles 2 | `0100AD80208A8000` | 2.01 | 60 fps |
+| Devil May Cry 3 Special Edition | `01007B600D5BC000` | 1.0.1 |  |
 | Diablo II: Resurrected | `0100726014352000` | 1.0.34.0 |  |
 | Diablo III: Eternal Collection | `01001B300B9BE000` | 2.7.7.92380 |  |
 | Digimon Story Cyber Sleuth: Complete Edition | `010014E00DB56000` | 1.0.3 |  |
@@ -70,6 +95,8 @@ Generated from `dm/games/*/game.tsv` by `dm/tools/supported_list.py` — do not 
 | Donkey Kong Country Returns HD | `01009D901BC56000` | 1.1.0 |  |
 | Donkey Kong Country: Tropical Freeze | `0100C1F0051B6000` | 1.0.2 |  |
 | DOOM 3 | `010029D00E740000` | 1.0.5 |  |
+| DRAGON BALL FighterZ | `0100A250097F0000` | 01.50 |  |
+| DRAGON BALL XENOVERSE 2 FOR NINTENDO SWITCH | `010078D000F88000` | 1.26.01 |  |
 | DRAGON BALL Z: KAKAROT + A NEW POWER AWAKENS SET | `010051C0134F8000` | 1.70 |  |
 | DRAGON BALL: Sparking! ZERO | `010035F022078000` | 2.0.76 | 60 fps |
 | DRAGON QUEST BUILDERS 2 | `010042000A986000` | 1.7.3d |  |
@@ -78,10 +105,13 @@ Generated from `dm/games/*/game.tsv` by `dm/tools/supported_list.py` — do not 
 | DRAGON QUEST VII Reimagined | `0100A9D01C446000` | 1.2.0 | 60 fps |
 | DRAGON QUEST XI S: Echoes of an Elusive Age – Definitive Edition | `01006C300E9F0000` | 1.0.4 | 60 fps · 暂不支持 |
 | EA SPORTS FC 27 | `0100C49025D3E000` | 1.8d.310c | 60 fps |
+| ENDER LILIES: Quietus of the Knights | `0100CCF012E9A000` | 1.1.5c |  |
+| ESP Ra.De. Ψ | `0100F9600E746000` | 1.4.1 |  |
 | Factorio | `01004200189F4000` | 2.0.76 |  |
 | Farming Simulator 26: Nintendo Switch Edition | `0100D440269E8000` | 1.0.1.0 |  |
 | Fast Fusion | `040041E0212AE000` | v262144 |  |
 | Fate/hollow ataraxia REMASTERED | `010070E022546000` | 1.0.2 b723 |  |
+| Fate/stay night REMASTERED | `010023301E41C000` | 1.4.1 |  |
 | FIFA 23 Legacy Edition | `01001C8016B4E000` | 1.0.3（也可 1.0.0） |  |
 | FINAL FANTASY CRYSTAL CHRONICLES Remastered Edition | `0100CE4010AAC000` | 1.0.3 |  |
 | FINAL FANTASY RESONANCE | `0100606026F12000` | 1.0.1 | 60 fps · 暂不支持 |
@@ -95,22 +125,30 @@ Generated from `dm/games/*/game.tsv` by `dm/tools/supported_list.py` — do not 
 | Fire Emblem Engage | `0100A6301214E000` | 2.0.0 | 60 fps |
 | Fire Emblem Fortune's Weave | `04007EF01F8AE000` | v131072 | 60 fps |
 | Fire Emblem: Three Houses | `010055D009F78000` | 1.2.0 |  |
+| Game Boy Advance – Nintendo Classics | `010012F017576000` | 3.2.0 |  |
+| Game Boy – Nintendo Classics | `0100C62011050000` | 3.1.0 |  |
 | Ghost Trick: Phantom Detective | `010029B018432000` | 1.0.0 |  |
+| Graveyard Keeper | `0100B6800B5C8000` | 1.0.0.4633 | 60 fps |
+| Graveyard Keeper 2 | `0100005027A18000` | 1.0.5 | 60 fps |
 | Guacamelee! 2 | `01007E100456C000` | 1.0.4 |  |
 | Hades | `0100535012974000` | 1.0.38233 |  |
 | Hades II | `0100A00019DE0000` | 0.0.126424（也可 1.0.141667） |  |
+| Hogwarts Legacy | `0100F7E00C70E000` | 1.0.5 | 60 fps |
 | Hollow Knight | `0100633007D48000` | 1.5.12620 | 60 fps |
 | Hollow Knight: Silksong | `010013C00E930000` | 1.0.30000 | 60 fps |
 | Hyrule Warriors: Age of Calamity | `01002B00111A2000` | 1.3.0 | 60 fps |
 | Hyrule Warriors: Age of Imprisonment | `04003F40232DE000` | v196608 |  |
 | Hyrule Warriors: Definitive Edition | `0100AE00096EA000` | 1.0.1 |  |
+| Iconoclasts | `0100BC60099FE000` | 1.15p |  |
 | It Takes Two | `010092A0172E4000` | 1.0.3 | 60 fps |
 | Kirby Air Riders | `040077201BE50000` | 1.3.3 |  |
 | Kirby and the Forgotten Land | `01004D300C5AE000` | 1.1.0 |  |
 | Kirby Star Allies | `01007E3006DDA000` | 4.0.0a |  |
 | Kirby's Dream Buffet | `0100A8E016236000` | 1.0.0 |  |
 | L.A. Noire | `0100830004FB6000` | 1.2 |  |
+| LEGO Harry Potter Collection | `010052A00B5D2000` | 1.0.1 |  |
 | LEGO® Star Wars™: The Skywalker Saga | `010042D00D900000` | 1.10.0 | 60 fps |
+| Love Is All Around 2 | `0100D2C024D06000` | 1.16.0.223 |  |
 | Luigi's Mansion 3 | `0100DCA0064A6000` | 1.4.0 | 60 fps |
 | Mario & Luigi: Brothership | `01006D0017F7A000` | 1.0.0 | 60 fps |
 | Mario + Rabbids Kingdom Battle | `010067300059A000` | 1.9.589692 | 60 fps |
@@ -123,18 +161,29 @@ Generated from `dm/games/*/game.tsv` by `dm/tools/supported_list.py` — do not 
 | Mario vs. Donkey Kong | `0100B99019412000` | 1.0.1 |  |
 | Mega Man Legacy Collection | `01002D4007AE0000` | 1.0.3 |  |
 | METAL GEAR SOLID: Peace Walker - Master Collection Version | `010099801C4FA000` | 1.3.0 | 暂不支持（多程序合集） |
+| METAL GEAR SOLID: Peace Walker - Master Collection Version (Japan) | `0100C6F01C4F8000` | 1.3.0 | 暂不支持（多程序合集） |
 | Metro 2033 Redux | `0100D4900E82C000` | 1.0.0 |  |
 | Metroid Dread | `010093801237C000` | 2.1.0 |  |
 | Metroid Prime 4: Beyond | `010019A01E2F2000` | 1.1.0 |  |
 | Metroid Prime Remastered | `010012101468C000` | 1.0.0 |  |
 | Minecraft Dungeons II | `0100A7C01B792000` | 1.1.3.0 | 60 fps |
 | Minecraft for Nintendo Switch | `0100D71004694000` | 1.26.62 |  |
+| Minecraft Legends | `01007C6012CC8000` | 1.18.19068.0 |  |
+| Minecraft: Nintendo Switch Edition | `01006BD001E06000` | 1.0.17 |  |
 | Monster Hunter Rise | `0100B04011742000` | 16.0.2 | 60 fps |
 | Monster Train 2 | `010051701FB46000` | 1.1.1 |  |
 | Mortal Kombat 11 | `0100F2200C984000` | 1.0.26 |  |
+| NARUTO SHIPPUDEN: ULTIMATE NINJA STORM 4 ROAD TO BORUTO | `01003F800CF5C000` | 1.1.0 |  |
+| NARUTO SHIPPUDEN™: Ultimate Ninja® STORM 3 Full Burst | `01006BB00800A000` | 1.0.1 |  |
+| NARUTO X BORUTO Ultimate Ninja STORM CONNECTIONS | `0100D2D0190A4000` | 1.7.1 |  |
 | Need For Speed™ Hot Pursuit Remastered | `010029B0118E8000` | 1.0.3 | 60 fps |
+| NEEDY STREAMER OVERLOAD | `0100918018510000` | 1.4.0 |  |
 | NieR:Automata The End of YoRHa Edition | `010056B015FE8000` | 1.0.3 | 60 fps |
 | NieR:Automata The End of YoRHa Edition | `0100B8E016F76000` | 1.0.3 | 60 fps |
+| Night in the Woods | `0100921006A04000` | 1.0.2 |  |
+| NINJA GAIDEN: Ragebound | `0100781020710000` | 1.0.7 |  |
+| Nintendo 64 – Nintendo Classics | `0100C9A00ECE6000` | 4.2.0 |  |
+| Nintendo Entertainment System – Nintendo Classics | `0100D870045B6000` | 9.1.0 |  |
 | Nintendo Switch 2 Welcome Tour | `040057C02159A000` | ? |  |
 | Nintendo Switch Sports Resort | `04008E001F098000` | ? |  |
 | Oceanhorn | `01007D7001D0E000` | 1.0.1 |  |
@@ -145,10 +194,15 @@ Generated from `dm/games/*/game.tsv` by `dm/tools/supported_list.py` — do not 
 | Orbitals | `040032B023CA4000` | 1.1.2.0 |  |
 | Ori and the Blind Forest: Definitive Edition | `010061D00DB74000` | 1.0.2 |  |
 | Ori and the Will of the Wisps | `01008DD013200000` | 1.2.1 |  |
+| Outer Wilds | `01003DC0144B6000` | 1.1.15.1027 | 60 fps |
+| Overcooked! 2 | `01006FD0080B2000` | 1.0.19 | 60 fps |
 | Overcooked! All You Can Eat | `0100F28011892000` | 1.0.12 | 60 fps |
+| Overcooked! Special Edition | `01009B900401E000` | 1.1.1 | 60 fps |
 | Paper Mario: The Origami King | `0100A3900C3E2000` | 1.0.1 |  |
 | Paper Mario: The Thousand-Year Door | `0100ECD018EBE000` | 1.0.1 | 60 fps |
 | Patrick's Parabox | `0100E44016C22000` | 1.0.1 |  |
+| Pentiment | `010036F01AE9E000` | 1.3.2 |  |
+| Persona 3 Portable | `0100DCD01525A000` | 1.0.2 |  |
 | Persona 4 Golden | `010062B01525C000` | 1.0.2 |  |
 | Persona 5 Royal | `01005CA01580E000` | 1.0.2 |  |
 | Persona 5 Strikers | `0100801011C3E000` | 1.0.0 |  |
@@ -160,42 +214,67 @@ Generated from `dm/games/*/game.tsv` by `dm/tools/supported_list.py` — do not 
 | Pokémon Legends: Z-A | `0100F43008C44000` | 2.0.2 | 暂不支持 |
 | Pokémon Scarlet | `0100A3D008C5C000` | 1.0.0 |  |
 | Pokémon Shield | `01008DB008C2C000` | 1.3.2 |  |
+| Pokémon Shining Pearl | `010018E011D92000` | 1.3.0 | 60 fps |
 | Pokémon Sword | `0100ABF008968000` | 1.3.2 |  |
 | Pokémon Violet | `01008F6008C5E000` | 1.0.0 |  |
+| Pokémon: Let's Go, Eevee! | `0100187003A36000` | 1.0.2 |  |
+| Pokémon: Let's Go, Pikachu! | `010003F003A34000` | 1.0.2 |  |
 | Portal | `01007BB017812000` | 1.0.3 |  |
 | Portal 2 | `0100ABD01785C000` | 1.0.3 |  |
 | PRAGMATA | `0400C76024710000` | v196608 |  |
 | Princess Peach: Showtime! | `01007A3009184000` | 1.0.0 | 60 fps |
 | Raging Loop | `010020400E1C2000` | 1.0.0 |  |
 | Rayman Legends: Definitive Edition | `01005FF002E2A000` | 1.2 |  |
+| Re:ZERO -Starting Life in Another World- The Prophecy of the Throne | `01000B20117B8000` | 1.0.0 |  |
 | Re:ZERO -Starting Life in Another World- The Prophecy of the Throne | `0100D800117F4000` | 1.0.2 |  |
 | Red Dead Redemption | `01007820196A6000` | 1.0.7（也可 1.0.0 / 1.0.4） | 60 fps |
 | Resident Evil | `010050F00BC1A000` | 1.0.0 |  |
 | Resident Evil 4 | `0400569027BF4000` | v131072 |  |
 | Return of the Obra Dinn | `010032E00E6E2000` | 1.0.1 |  |
 | Rhythm Heaven Groove | `0100D9F01D474000` | 1.0.0 | handheld |
+| RIVE: Ultimate Edition | `010069C00401A000` | 1.22 |  |
 | ROMANCE OF THE THREE KINGDOMS 8 REMAKE | `0100C2A01A730000` | 1.1.3 |  |
+| ROMANCE OF THE THREE KINGDOMS XIV with Power-Up Kit (Asia) | `0100CD4012DCA000` | 1.1.1 |  |
 | ROMANCE OF THE THREE KINGDOMS XIV: Diplomacy and Strategy Expansion Pack | `0100ED7012DB2000` | 1.0.10 |  |
+| Romancing SaGa 2: Revenge of the Seven | `010045301B86C000` | 1.1.0 | 60 fps |
+| Romancing SaGa 3 | `0100D0400D27A000` | 1.0.2 |  |
+| Réussir : Code de la route | `0100EA300DE6E000` | 1.0.1 |  |
 | Sam & Max: The Devil's Playhouse | `0100D5501857E000` | 1.8.0 |  |
+| SD GUNDAM G GENERATION CROSS RAYS | `010055700CEA8000` | 1.6.3 |  |
 | Sea of Stars | `01008C0016544000` | 2.0.59001 |  |
+| Sega Mega Drive Classics | `0100F7300B24E000` | 1.0.2 |  |
+| Shantae | `0100430013120000` | 1.0.1 |  |
+| Shantae Advance: Risky Revolution | `010031101D400000` | 1.0.925387 |  |
+| Shantae: Half-Genie Hero | `0100AE0003424000` | 1.05 |  |
+| Shantae: Risky's Revenge - Director's Cut | `0100ADA012370000` | 1.01 |  |
+| Shin chan: Shiro and the Coal Town | `010049901D704000` | 1.0.2 |  |
 | SHIN MEGAMI TENSEI V: Vengeance | `010069C01AB82000` | 1.0.3 | 60 fps |
 | Sid Meier's Civilization VI | `010044500C182000` | 1.2.19 |  |
 | Sid Meier's Civilization VII | `0100C3601518C000` | 1.5.0.1 |  |
 | Silver Pines | `0100D5B026844000` | 1.0.0 |  |
 | Slay the Spire | `010026300BA4A000` | 1.0 |  |
+| SONIC FORCES | `0100111004460000` | 1.1.0 |  |
 | Sonic Frontiers Definitive Edition | `0400921025B32000` | 1.0.0 |  |
 | Sonic Superstars | `01008F701C074000` | 1.1.8 |  |
 | South Park: The Fractured But Whole | `01008F2005154000` | 1.05 | 60 fps |
 | South Park: The Stick of Truth | `010095300B6A4000` | 1.01 |  |
+| Splatoon 2 | `01003BC0000A0000` | 5.5.2 |  |
+| Splatoon 3 | `0100C2500FC20000` | 12.0.0 |  |
 | Splatoon Raiders | `0400380020056000` | v65536 |  |
+| SpongeBob SquarePants: Titans of the Tide | `0100A0902789A000` | 1.4.0 |  |
 | Star Fox | `0400E88025B1A000` | v131072 |  |
+| Star Ocean: The Second Story R | `010065301A2E0000` | 1.1.0 |  |
+| STAR WARS™: Battlefront Classic Collection | `010040701B948000` | 1.0.4 | handheld |
 | Stardew Valley | `0100E65002BB8000` | 1.6.15.13 |  |
 | SteamWorld Dig | `01009320084A4000` | 1.12.0 |  |
 | SteamWorld Dig 2 | `0100CA9002322000` | 4.1.1 |  |
 | SteamWorld Heist II | `010089C01E9CA000` | 1.5.1 |  |
 | SteamWorld Heist: Ultimate Edition | `010016100A186000` | 2.2.1 |  |
 | STEINS;GATE RE:BOOT | `01008BC024FDE000` | 1.0.3 |  |
+| stitch. | `010025801CEA8000` | 1.2 | 60 fps · handheld |
 | STORY OF SEASONS: Friends of Mineral Town | `0100ED400EEC2000` | 1.0.5 |  |
+| STORY OF SEASONS: Grand Bazaar | `0100DAE01E4C8000` | 1.5.0 | 60 fps |
+| Stray | `010075101EF84000` | 1.6.0 | 60 fps |
 | Streets of Rage 4 | `0100EC9010258000` | 1.0.9 |  |
 | Subnautica | `0100429011144000` | 1.23.83358 |  |
 | Subnautica: Below Zero | `010014C011146000` | 1.23.55063 |  |
@@ -213,9 +292,12 @@ Generated from `dm/games/*/game.tsv` by `dm/tools/supported_list.py` — do not 
 | SUPER ROBOT WARS Y | `010063301BD50000` | 1.4.1 |  |
 | Super Smash Bros. Ultimate | `01006A800016E000` | 13.0.5 |  |
 | Taiko Risshiden V DX | `0100346017304000` | 1.1.1 | handheld |
+| Tales of Eternia Remastered | `010006E0230AC000` | 2.1.0（也可 2.0.0） |  |
 | Team Sonic Racing | `010092B0091D0000` | 1.0.3 |  |
 | Teenage Mutant Ninja Turtles: Shredder's Revenge | `0100FE701475A000` | 1.0.9 |  |
+| Teenage Mutant Ninja Turtles: Splintered Fate | `01005CF01E784000` | 2.1.1 |  |
 | The Binding of Isaac: Rebirth | `01009BC00C38A000` | 1.0 |  |
+| The Elder Scrolls V: Skyrim | `01000A10041EA000` | 1.1.404.0 | 60 fps |
 | The Great Ace Attorney Chronicles | `010036E00FB20000` | 1.0.0 |  |
 | The Legend of Heroes: Trails into Reverie | `01008CB0156BC000` | 1.0.4 |  |
 | The Legend of Zelda: Breath of the Wild | `01007EF00011E000` | 1.9.0 | 60 fps |
@@ -225,7 +307,11 @@ Generated from `dm/games/*/game.tsv` by `dm/tools/supported_list.py` — do not 
 | The Legend of Zelda: Skyward Sword HD | `01002DA013484000` | 1.0.1 |  |
 | The Legend of Zelda: Tears of the Kingdom | `0100F2C0115B6000` | 1.4.3 | 60 fps |
 | The Rogue Prince of Persia | `01008D9022462000` | 1.1.0 | 60 fps |
+| The Witcher 3: Wild Hunt | `0100E67012924000` | 4.04b | 60 fps |
 | The Witcher 3: Wild Hunt — Complete Edition | `0100A0800E9C4000` | 4.04b | 60 fps |
+| Thronebreaker: The Witcher Tales | `0100E910103B4000` | 1.0.2 | 60 fps |
+| Tomodachi Life: Living the Dream | `010051F0207B2000` | 1.0.2 | 60 fps |
+| Trails in the Sky 1st Chapter | `01002C9022770000` | 1.0.6 |  |
 | Trails in the Sky 2nd Chapter | `01007A2027548000` | 1.0.4 |  |
 | TRIANGLE STRATEGY | `0100CC80140F8000` | 1.1.1 | 60 fps |
 | TSUKIHIME A piece of blue glass moon | `010057A01E4D4000` | 1.0.2 |  |
@@ -235,13 +321,21 @@ Generated from `dm/games/*/game.tsv` by `dm/tools/supported_list.py` — do not 
 | Unicorn Overlord | `010069401ADB8000` | 1.05 |  |
 | Unicorn Overlord (Asia) | `010054B01AD92000` | 1.05 |  |
 | UnMetal | `01008F4014A74000` | 1.2.0 |  |
+| Volcano Princess | `01007CB025C58000` | 1.0.2 |  |
 | Warhammer Survivors | `0100CAA026246000` | 1.0.0 |  |
+| WarioWare: Get It Together! | `0100563010E0C000` | 1.0.0 |  |
+| WarioWare: Move It! | `010045B018EC2000` | 1.0.0 |  |
 | Well Dweller | `0100217023F6C000` | 1.0.0 |  |
+| WRC Generations - The FIA WRC Official Game | `0100041018810000` | 1.2.2 |  |
 | XCOM 2 Collection | `0100D0B00FB74000` | 1.0.3 | 暂不支持（多程序合集） |
 | Xenoblade Chronicles 2 | `0100E95004038000` | 2.1.0 |  |
+| Xenoblade Chronicles 2 – Nintendo Switch 2 Edition | `0400E95004038001` | 3.0.1 |  |
+| Xenoblade Chronicles 2: Torna - The Golden Country | `0100C9F009F7A000` | 2.0.1 | 60 fps |
 | Xenoblade Chronicles 3 | `010074F013262000` | 2.2.1 |  |
 | Xenoblade Chronicles X: Definitive Edition | `0100453019AA8000` | 1.0.1 | 60 fps |
+| Xenoblade Chronicles X: Definitive Edition – Nintendo Switch 2 Edition | `0400453019AA8001` | 2.0.0 |  |
 | Xenoblade Chronicles: Definitive Edition | `0100FF500E34A000` | 1.1.2 |  |
+| Xenoblade Chronicles: Definitive Edition – Nintendo Switch 2 Edition | `0400FF500E34A001` | 2.0.0 |  |
 | Yoshi and the Mysterious Book | `0400245021D2C000` | 1.0.2 |  |
 | Yoshi's Crafted World | `01006000040C2000` | 1.0.1 |  |
 | ŌKAMI HD | `0100276009872000` | 1.0.0 |  |

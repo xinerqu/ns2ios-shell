@@ -1,13 +1,13 @@
 diff --git a/dm/tools/nx_extract/Program.cs b/dm/tools/nx_extract/Program.cs
 --- a/dm/tools/nx_extract/Program.cs
 +++ b/dm/tools/nx_extract/Program.cs
-@@ -161,7 +161,8 @@
-             Console.WriteLine("program has no data section: empty RomFS");
-             return Damaged();
-         }
--        IFileSystem Romfs(IntegrityCheckLevel level) => new RomFsFileSystem(updProg != null ? source.OpenStorageWithPatch(updProg, NcaSectionType.Data, level) : source.OpenStorage(NcaSectionType.Data, level));
+@@ -143,7 +143,8 @@
+         // the patched RomFS is the base RomFS byte for byte, so read that.
+         bool sameData = baseProg != null && updProg != null && PatchKeepsData(baseProg, updProg);
+         if (sameData) Console.WriteLine("the update's data section is a patch that changes nothing (empty AES-CTR-Ex table, the base's IVFC hash): the base game's RomFS is read");
+-        IFileSystem Romfs(IntegrityCheckLevel level) => new RomFsFileSystem(updProg != null && !sameData ? source.OpenStorageWithPatch(updProg, NcaSectionType.Data, level) : source.OpenStorage(NcaSectionType.Data, level));
 +        // the update file's storage is stacked, so every read has to go through AlignedReadStorage
-+        IFileSystem Romfs(IntegrityCheckLevel level) => new RomFsFileSystem(updProg != null ? (IStorage)new AlignedReadStorage(source.OpenStorageWithPatch(updProg, NcaSectionType.Data, level)) : source.OpenStorage(NcaSectionType.Data, level));
++        IFileSystem Romfs(IntegrityCheckLevel level) => new RomFsFileSystem(updProg != null && !sameData ? (IStorage)new AlignedReadStorage(source.OpenStorageWithPatch(updProg, NcaSectionType.Data, level)) : source.OpenStorage(NcaSectionType.Data, level));
          Func<IFileSystem> romfs = () => Romfs(IntegrityCheckLevel.ErrorOnInvalid);
          // the same RomFS without hash checks, for reading damaged files as they are (--allow-damaged)
          g_lenient = () => Romfs(IntegrityCheckLevel.IgnoreOnInvalid);

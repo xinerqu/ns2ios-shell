@@ -1,7 +1,23 @@
 diff --git a/dm/host/main.c b/dm/host/main.c
 --- a/dm/host/main.c
 +++ b/dm/host/main.c
-@@ -129,13 +129,17 @@
+@@ -1,7 +1,6 @@
+ // Bootstrap: after loading the modules, initialize the SDK runtime in the real order of nn::init::Start (sdk+0x2b0470) in the SDK, then enter nnMain.
+ #include "dm.h"
+ #include "front.h"
+-#include "session_events.h"
+ #include "../gfx/nvn/dmsh_chain.h"
+ #include <CoreFoundation/CoreFoundation.h>
+ #include <stdatomic.h>
+@@ -113,7 +112,6 @@
+         rlim_t was = rl.rlim_cur; rl.rlim_cur = rl.rlim_max < 4096 ? rl.rlim_max : 4096;
+         if (setrlimit(RLIMIT_NOFILE, &rl)) LOG("open file limit %llu could not be raised", (unsigned long long)was);
+     }
+-    dm_session_events_init(NULL, DM_GAME_ID, 1);
+     crash_install();
+     {   // Which build this is: the commit the packer stamped into the app (DMCommit; a run outside an app has none), the shader chain the host loads, the profile
+         CFBundleRef b = CFBundleGetMainBundle(); CFTypeRef c = b ? CFBundleGetValueForInfoDictionaryKey(b, CFSTR("DMCommit")) : NULL; char cs[64] = "not recorded";
+@@ -131,13 +129,17 @@
      { void dm_term_install(void); dm_term_install(); }   // SIGTERM graceful exit (hle_lifecycle.c)
      { void crash_set_dump_hook(void (*)(void)); void svc_thread_dump(void); crash_set_dump_hook(svc_thread_dump); }   // Dump guest thread state on a crash
      const char *names[argc + DM_GAME_NMOD + 8]; int n = 0;
@@ -22,3 +38,11 @@ diff --git a/dm/host/main.c b/dm/host/main.c
      }
      if (!n) n = profile_modules(argv[1], names);
      n = dm_exl_mod_modules(names, n, 8);   // prepared code plugins of enabled mods (DM_ROMFS_OVERLAY, Mac only)
+@@ -183,7 +185,6 @@
+         LOG("host loading already finished early in the background (dm_host_preload_start)");
+     } else host_preload(argc, argv);
+     { void dm_fps_state_apply(void); dm_fps_state_apply(); }   // frame rate and render scale into the frame step state page (loader.c): the iOS launcher sets them after the loading began
+-    dm_session_events_start();
+     front_run(guest_main);
+     return 0;
+ }

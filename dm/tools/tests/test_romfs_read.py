@@ -40,11 +40,22 @@ class ReadImage(unittest.TestCase):
         actual = sorted((p.relative_to(self.src).as_posix(), p.is_dir(), p.stat().st_size if p.is_file() else 0) for p in self.src.rglob('*'))
         virtual = sorted((p.relative_to(self.virtual).as_posix(), p.is_dir(), p.stat().st_size if p.is_file() else 0) for p in self.virtual.rglob('*'))
         self.assertEqual(virtual, actual)
+        self.assertEqual([p.relative_to(self.virtual).as_posix() for p in sorted(self.virtual.rglob('*.vert'))],
+                         [p.relative_to(self.src).as_posix() for p in sorted(self.src.rglob('*.vert'))])
         self.assertFalse((self.virtual / 'missing').exists())
         with self.assertRaises(FileNotFoundError): (self.virtual / 'missing').read_bytes()
         with self.assertRaises(OSError): (self.virtual / 'data/archive').open('wb')
         with romfs.open(self.root / 'output', 'wb') as f: f.write(b'normal output')
         self.assertEqual((self.root / 'output').read_bytes(), b'normal output')
+
+    def test_image_children_is_lazy_and_validates_directory_eagerly(self):
+        img = romfs.Image(self.image)
+        children = img.children(0)
+        self.assertIs(iter(children), children)
+        first = next(children)
+        self.assertEqual(first[0], 'a')
+        self.assertEqual([name for name, _ in img.children(0)], ['a', 'data'])
+        with self.assertRaises(NotADirectoryError): img.children(img.find('a'))
 
     def test_scan_reuses_descriptors_and_closes_the_backing_on_error(self):
         with patch.object(romfs._os, 'dup', wraps=romfs._os.dup) as duplicate:

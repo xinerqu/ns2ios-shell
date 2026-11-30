@@ -15,11 +15,6 @@ struct SettingRow: View {
         guard locked else { return s.note }
         return (s.note.isEmpty ? "" : s.note + " · ") + (m.fromLaunch.contains(s.env) ? "Set at launch" : "Set by an env file")
     }
-    private var rangeValue: Binding<Double> {
-        Binding(get: { Double(m.values[s.env] ?? s.def) ?? s.max ?? 1 },
-                set: { m.values[s.env] = String(format: "%.2f", $0) })
-    }
-    private var percentage: String { m.rangeLabel(s, rangeValue.wrappedValue) }
 
     // 粗白字：这一页背后是照片，细字压上去读不清（坤哥 2026-11-08 定的口径，和 Controls/Performance 一致）
     private var settingLabel: some View {
@@ -41,15 +36,26 @@ struct SettingRow: View {
                 .pickerStyle(.menu)
                 .tint(.white)                         // 选中的值默认是系统蓝，压在白字里格外扎眼
             case "range":
-                VStack(alignment: .leading, spacing: 8) {
+                switch m.rangeDisplay(s) {
+                case .slider(let value, let bounds, let step, let label):
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            settingLabel
+                            Spacer()
+                            Text(label).monospacedDigit().foregroundStyle(.white)
+                        }
+                        Slider(value: Binding(get: { s.validRangeValue(m.values[s.env] ?? s.def) ?? value },
+                                              set: { m.values[s.env] = String(format: "%.2f", $0) }),
+                               in: bounds, step: step)
+                            .accessibilityLabel(s.label)
+                            .accessibilityValue(label)
+                    }
+                case .raw(let text):
                     HStack {
                         settingLabel
                         Spacer()
-                        Text(percentage).monospacedDigit().foregroundStyle(.white)
+                        Text(text).monospacedDigit().foregroundStyle(.white)
                     }
-                    Slider(value: rangeValue, in: (s.min ?? 0)...(s.max ?? 1), step: s.step ?? 0.05)
-                        .accessibilityLabel(s.label)
-                        .accessibilityValue(percentage)
                 }
             default:
                 Toggle(isOn: Binding(get: { (m.values[s.env] ?? s.def) == s.onValue }, set: { m.values[s.env] = $0 ? s.onValue : s.offValue })) {

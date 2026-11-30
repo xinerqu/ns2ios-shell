@@ -2436,26 +2436,6 @@ def step_guest(patched, mods, stage):
     say('Frameworks/Guest.framework: %d bytes' % n)
 
 
-def upscaler_keys(gdir):
-    """The game's own upscaler shaders, by the rule dm/games/game.py upscaler_keys() uses (a compute shader of the shader map
-    whose source is agl's NDSR pack), read from the profile directory this run packs instead of DM_GAMES_DIR: a derived
-    profile is not registered there.
-
-    The shell compiles the placeholder profile, so its DM_GAME_UPSCALER_KEYS is the empty string and the launcher's
-    "Game's upscaler: MetalFX" row would change nothing; nvn_mtl.m reads DM_NVN_UPSCALER_KEYS first.
-    """
-    p = gdir / 'shader_map.tsv'
-    if not p.is_file(): return []
-    sys.path.insert(0, str(DM / 'games'))
-    import game                                   # only for UPSCALER_SOURCE, so the two rules cannot drift apart
-    keys = set()
-    for line in p.read_text(encoding='utf-8', errors='replace').splitlines():
-        c = line.split('\t')
-        if len(c) >= 5 and c[2] == 'compute' and game.UPSCALER_SOURCE.search(c[4]) and re.fullmatch(r'[0-9a-f]{16}', c[3]):
-            keys.add(c[3])
-    return sorted(keys)
-
-
 def env_for(rows, gdir=None):
     """The profile keys the shell cannot carry in its compiled-in header, as dm/env.txt lines.
 
@@ -2552,11 +2532,6 @@ def env_for(rows, gdir=None):
     pl = one(rows, 'pad_layout')
     if pl and pl.strip() in ('simple', 'full', 'touch'):
         lines.append('DM_PAD_LAYOUT=%d' % ('simple', 'full', 'touch').index(pl.strip()))
-    # The game's own upscaler shaders (the entry beside game.py's DM_GAME_UPSCALER_KEYS, which the shell compiles empty):
-    # written as the profile's comma-separated 16-digit keys, the form nvn_mtl.m's up_keys() walks. Left out when the game
-    # has none, so the row never appears and nothing changes.
-    ups = upscaler_keys(gdir) if gdir else []
-    if ups: lines.append('DM_NVN_UPSCALER_KEYS=' + ','.join(ups))
     return lines
 
 
@@ -2710,10 +2685,19 @@ def step_assemble(shell, stage, game, patched, mods, gdir, rows, name, version, 
     if hdr.is_file():
         m = re.search(r'#define\s+DMSH_CHAIN\s+"([0-9a-f]+)"', hdr.read_text(encoding='utf-8'))
         chain = m.group(1) if m else None
-    nvn = (gdir / 'shader_map.tsv').is_file()
-    for n in ('shader_map.tsv', 'pso_manifest.tsv', 'c1_full.tsv', 'cb_extent.tsv'):
-        src = gdir / n
-        if not src.is_file():
+    # The profile's shader tables. Upstream generates them at build time now (dm/games keeps only what cannot be derived:
+    # game.tsv, pso_manifest, patches, the manual facts), so each one is looked for in the profile first -- a profile that
+    # still carries it -- and then where this run's full build wrote it: the split's tables (shader_map.tsv) and the
+    # profile's own path (c1_full.tsv / cb_extent.tsv, which dmsh_build.py makes at the end of a full build).
+    tabs = work / 'shader' / 'tables'
+    def table_src(n):
+        for cand in (gdir / n, tabs / n):
+            if cand.is_file(): return cand
+        return None
+    nvn = table_src('shader_map.tsv') is not None
+    for n in ('shader_map.tsv', 'c1_full.tsv', 'cb_extent.tsv'):
+        src = table_src(n)
+        if src is None:
             if nvn and n.startswith(('c1_full', 'cb_extent')):
                 warn('%s is not in %s: the phone then gives every c1 its own 64 KiB (a full shader build writes it)'
                      % (n, gdir))
@@ -2724,6 +2708,13 @@ def step_assemble(shell, stage, game, patched, mods, gdir, rows, name, version, 
                 warn('%s in %s was made for another translation chain (%s), so the phone will refuse it and give every c1 '
                      'its own 64 KiB; a full shader build rewrites it, and this run reused one' % (n, gdir, head or 'no header line'))
         shutil.copyfile(src, A / 'dm' / n)
+    # The prewarm seed list: upstream commits it gzip-compressed now, and the host prefers that form beside the shader
+    # map (nvn_mtl.m pso_manifest_seed_path), so ship whichever the profile has, under its own name.
+    for n in ('pso_manifest.tsv.gz', 'pso_manifest.tsv'):
+        src = gdir / n
+        if src.is_file():
+            shutil.copyfile(src, A / 'dm' / n)
+            break
     # The shader pairs the pipeline prebuild and the hybrid pipelines read (nvn_mtl.m pso_prebuild, from the folder
     # DM_NVN_SHMAP names). Upstream's build_ipa.sh copies the profile's two; the split's copy stands in for pso_pairs.tsv
     # when the profile has none, which is the substitution the Mac route makes with --pso-pairs. Without them a profile
