@@ -35,8 +35,10 @@ on:
       - '.shell-base.txt'
       - '.shell-patches/**'
       - '.github/workflows/shell.yml'
-  schedule:
-    - cron: '0 0 * * *'   # daily at 08:00 Beijing time, and only when upstream actually moved (see the check job)
+  # No nightly schedule (removed 2026-12-05, 坤哥's call): it only ever fired "upstream moved", and upstream commits
+  # every few minutes, so by the time it ran the fork was behind and the build died at `Assemble` on drift alone --
+  # four nights in a row (12-01 .. 12-04) produced nothing but red. A base move is a deliberate session now: the merge,
+  # the conflicts, the test pack. Builds and releases are started by hand (workflow_dispatch, source=upstream + publish).
 
 permissions:
   contents: write           # creating releases

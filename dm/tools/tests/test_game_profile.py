@@ -34,7 +34,7 @@ class PsoGPU(unittest.TestCase):
     def test_rejected_tokens(self):
         for rows in ('pso_gpu\tnone\n',                     # none is not a value: absence of the key says no archive of its own
                      'pso_mtl4\ton\npso_gpu\tg18p none\n', 'pso_gpu\tx g18p!\n', 'pso_gpu\tg14s g15s g16s g17p g18p\n',
-                     'pso_gpu\tapplegpu_g19p,x\n'):
+                     'pso_gpu\tapplegpu_g19p,x\n', 'pso_gpu\tg\n', 'pso_gpu\tapplegpu_none\n'):
             rc, out = header(rows)
             self.assertNotEqual(rc, 0, rows)
             self.assertIn(': pso_gpu takes 1-4 whitespace-separated GPU architectures', out, rows)
@@ -70,10 +70,6 @@ class UpscalerKeys(unittest.TestCase):
         self.assertEqual(macros(None), none)
         self.assertEqual(macros(MAP.split('cs_other.bin')[0]), none)
         self.assertEqual(macros(MAP), ['#define DM_GAME_UPSCALER_KEYS "7629d857a0a93833,805f2de96bd6d78d,c2fc2ddd604c25e7,c56db3d5a0f1b5af,ddc729bcdb4c8df9,fa3033d05c0a41d6"', '#define DM_GAME_UPSCALER_N 6'])
-
-
-if __name__ == '__main__':
-    unittest.main()
 
 
 class BuildModules(unittest.TestCase):
@@ -187,3 +183,35 @@ class ShaderCovers(unittest.TestCase):
             for v in cov:
                 self.assertIn(v, builds, f'{g.id}: shader_covers {v} is not a registered build')
                 self.assertNotIn(v, sv, f'{g.id}: shader_covers repeats shader_versions {v}')
+
+
+class RepositoryProfileTables(unittest.TestCase):
+    GENERATED_SPLIT_TABLES = (
+        'shader_map.tsv',
+        'shader_map.tsv.conflicts.tsv',
+        'shader_facts.tsv',
+        'shader_pairs.tsv',
+        'pso_pairs.tsv',
+        'geo_pairs.tsv',
+        'mesh_pairs.tsv',
+        'bf_want.tsv',
+    )
+
+    def test_repository_profiles_omit_generated_shader_tables_and_plain_manifests(self):
+        forbidden = (*self.GENERATED_SPLIT_TABLES, 'pso_manifest.tsv')
+        found = []
+        for d in sorted((REPO / 'dm/games').iterdir()):
+            if not d.is_dir(): continue
+            for name in forbidden:
+                if (d / name).exists():
+                    found.append(f'dm/games/{d.name}/{name}')
+        self.assertEqual(
+            found,
+            [],
+            'generated shader split tables belong in <id>_build/profile/<id>/ and prewarm manifests must be pso_manifest.tsv.gz: '
+            + ', '.join(found),
+        )
+
+
+if __name__ == '__main__':
+    unittest.main()

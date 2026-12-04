@@ -14,10 +14,10 @@ diff --git a/dm/host/hle_fpslock.c b/dm/host/hle_fpslock.c
 +    return v;
 +}
 +
- // The rewriter found either the integer rate the game steps by or RE Engine's
- // floating-point MaxFps. RE Engine keeps its separate base rate as a time unit.
+ // The rewriter supplies a period, a live interval in vblanks, or a rate in fps.
  static int target_row(const module_t *m, lock_t *out) {
-@@ -250,7 +259,7 @@
+     if (m->liquid_render_period) {
+@@ -258,7 +267,7 @@
      static char what[4][48]; int n = 0, have = 0;
      if (m->ue_fixed_ptr && m->ue_fixed_flag) out[n++] = (lock_t){ "", "Unreal fixed frame rate (GEngine->FixedFrameRate)", m->ue_fixed_ptr, m->ue_fixed_field, FPS_F32, 1, 0, m->ue_fixed_flag };
      for (int k = 0; k < m->n_ue_cvar && n < 4; k++) {
@@ -26,12 +26,12 @@ diff --git a/dm/host/hle_fpslock.c b/dm/host/hle_fpslock.c
          if (!fps && strcmp(name, "rhi.SyncInterval") && strcmp(name, "nvn.SyncInterval")) continue;
          have |= fps; snprintf(what[n], sizeof what[n], "Unreal %s", name);
          out[n] = (lock_t){ "", what[n], m->ue_cvar[k].off + 0x10, 0, fps ? FPS_F32 : VSYNCS_I32, 2, 0 }; n++;
-@@ -329,7 +338,7 @@
+@@ -377,7 +386,7 @@
          if (t != 0 && t != 30 && t != 60 && t != 120) { LOG("[RED] DM_FPS_TARGET=%s: must be 0, 30, 60 or 120; leaving the game's frame limit", e); t = 0; }
          if (t == 120 && DM_GAME_FPS_MAX < 120) { LOG("[RED] DM_FPS_TARGET=120: this game's speed at 120 fps is not checked (profile fps_max); running at 60"); t = 60; }
          high = t == 120;
 -        if (t && ue_missing) LOG("[RED] main: Unreal %s not found by the rewriter (ue_cvar.py NAMES; game profile ue_fps_cvar): the game's own frame limit stays", DM_GAME_UE_FPS_CVAR);
 +        if (t && ue_missing) LOG("[RED] main: Unreal %s not found by the rewriter (ue_cvar.py NAMES; game profile ue_fps_cvar): the game's own frame limit stays", ue_fps_cvar());
-         if (!nrow && !nier && !fb.n && !uq.base) return;
+         if (!nrow && !nier && !fb.n && !uq.base && !lanoire.base) return;
          if (!t) { for (int r = 0; r < nrow; r++) LOG("main: %s left as the game sets it (%s)", rows[r]->what, src); if (nier) LOG("main: NieR frame interval left as the game sets it (%s)", src);
                    if (fb.n) LOG("main: Frostbite simulation rate left as the game sets it (%s)", src); if (uq.base) LOG("main: Unity vSyncCount left as the game sets it (%s)", src); return; }

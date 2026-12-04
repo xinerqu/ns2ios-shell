@@ -1,7 +1,7 @@
 diff --git a/dm/gfx/tools/shader_split.py b/dm/gfx/tools/shader_split.py
 --- a/dm/gfx/tools/shader_split.py
 +++ b/dm/gfx/tools/shader_split.py
-@@ -98,6 +98,7 @@
+@@ -106,6 +106,7 @@
  
  STAGES = ['vs', 'hs', 'ds', 'gs', 'ps', 'cs']
  STAGE_NAME = {'vs': 'vertex', 'hs': 'hull', 'ds': 'domain', 'gs': 'geometry', 'ps': 'pixel', 'cs': 'compute', 'ts': 'task', 'ms': 'mesh', 'rt': 'raytracing'}   # shader_map.tsv column 3
@@ -9,7 +9,7 @@ diff --git a/dm/gfx/tools/shader_split.py b/dm/gfx/tools/shader_split.py
  
  def key_ctl(ctl):
      """The control bytes in the key: ctl_len of them, with the profile's shader_key_skip range as zeros (the host's keys_hash does the same). Batman: Arkham Knight's engine shares one control section
-@@ -4379,6 +4380,15 @@
+@@ -4866,6 +4867,15 @@
      n, o = (0, 1, 2, 4)[fhd & 3], 6 - (fhd >> 5 & 1)   # dictionary ID size; it follows the window descriptor, which single-segment frames omit
      return int.from_bytes(d[o:o + n], 'little')
  
@@ -25,7 +25,7 @@ diff --git a/dm/gfx/tools/shader_split.py b/dm/gfx/tools/shader_split.py
  def unzs_dict(d, did, where):
      """zstd frames that name dictionary did, decompressed with it from ZDICTS"""
      zstd = zstd_mod()
-@@ -4387,10 +4397,17 @@
+@@ -4874,10 +4884,17 @@
      return zstd.decompress(d, zstd_dict=_ZD[did])
  
  def unzs(path):
@@ -45,24 +45,12 @@ diff --git a/dm/gfx/tools/shader_split.py b/dm/gfx/tools/shader_split.py
      return unzs_dict(d, did, path)
  
  def nested_zstd(d, label, limit):
-@@ -5927,7 +5944,10 @@
-     files, results, common = [], [], None
-     for i, (romfs, mainnso) in enumerate(zip(romfs_v, main_v)):
-         tag = os.path.basename(os.path.dirname(os.path.abspath(romfs))) if i else ''
--        files += sorted((os.path.join(dp, f), (tag + '/' if tag else '') + os.path.relpath(os.path.join(dp, f), romfs)) for dp, _, fs in os.walk(romfs) for f in fs)
-+        # Posix separators in the recorded paths: they are the paths inside the RomFS, and the profile's shader_groups match
-+        # on them. On Windows os.path.relpath returns backslashes, which put every shader into "other" and changed the
-+        # package name, so the split tables no longer matched the profile's.
-+        files += sorted((os.path.join(dp, f), (tag + '/' if tag else '') + os.path.relpath(os.path.join(dp, f), romfs).replace(os.sep, '/')) for dp, _, fs in os.walk(romfs) for f in fs)
-         img = nso_image(mainnso)
-         if not i:
-             import unityfs
-@@ -5964,7 +5984,7 @@
-         files += sorted((os.path.join(dp, f), tag + '/' + os.path.relpath(os.path.join(dp, f), romfs)) for dp, _, fs in os.walk(romfs) for f in fs)
+@@ -6752,7 +6769,7 @@
+         files += source_files(romfs, tag)
      zdicts = {k: v for r in romfs_v + dlc_v for k, v in zs_dicts(r).items()}   # Tears of the Kingdom's zstd dictionaries (zs_dicts)
      # First pass: every file; Unity bundles carry type trees, and the Shader trees are collected on the way. Second pass: Unity serialized files without type trees are scanned again with the borrowed trees
 -    J = int(os.environ.get('J', '8'))
 +    J = int(os.environ.get('J', str(min(os.cpu_count() or 8, 16))))   # the machine's own count: a scan waits on the image more than it computes
      roots = romfs_v + dlc_v
-     with cf.ProcessPoolExecutor(J, initializer=_pool_init, initargs=(common, {}, zdicts, roots)) as ex:
-         paths = list(dict.fromkeys(p for p, _ in files))
+     yaz0_ok = _YAZ0_NATIVE and yaz0_native() is not None   # compile yaz0.c once before spawning workers so a cold cache does not run J parallel builds or repeat failure warnings
+     with cf.ProcessPoolExecutor(J, initializer=_pool_init, initargs=(common, {}, zdicts, roots, yaz0_ok)) as ex:

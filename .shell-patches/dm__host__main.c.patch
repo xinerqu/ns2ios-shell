@@ -1,7 +1,7 @@
 diff --git a/dm/host/main.c b/dm/host/main.c
 --- a/dm/host/main.c
 +++ b/dm/host/main.c
-@@ -9,6 +9,10 @@
+@@ -10,6 +10,10 @@
  #include <sys/sysctl.h>
  #include <sys/time.h>
  #include <unistd.h>
@@ -12,7 +12,7 @@ diff --git a/dm/host/main.c b/dm/host/main.c
  void probe_install(void); void hid_keys_init(void); void stubs_report(void); void crash_install(void); void guest_thread_init(void); void guest_gate_stack(int own_stack); uint32_t svc_thread_main_init(void);
  typedef void (*fn0)(void); typedef void (*fn2)(uint64_t, uint64_t); typedef void (*fnp)(void *);
  static void *req(const char *n){ void *p=guest_sym(n); if(!p) die("missing symbol %s", n); return p; }
-@@ -118,7 +122,7 @@
+@@ -120,7 +124,7 @@
      {   // Which build this is: the commit the packer stamped into the app (DMCommit; a run outside an app has none), the shader chain the host loads, the profile
          CFBundleRef b = CFBundleGetMainBundle(); CFTypeRef c = b ? CFBundleGetValueForInfoDictionaryKey(b, CFSTR("DMCommit")) : NULL; char cs[64] = "not recorded";
          if (c && CFGetTypeID(c) == CFStringGetTypeID()) CFStringGetCString((CFStringRef)c, cs, sizeof cs, kCFStringEncodingUTF8);
@@ -21,7 +21,7 @@ diff --git a/dm/host/main.c b/dm/host/main.c
      }
      const char *race = getenv("DM_TEST_KEYRACE");
      if (race && *race) {
-@@ -131,13 +135,17 @@
+@@ -133,13 +137,17 @@
      { void dm_term_install(void); dm_term_install(); }   // SIGTERM graceful exit (hle_lifecycle.c)
      { void crash_set_dump_hook(void (*)(void)); void svc_thread_dump(void); crash_set_dump_hook(svc_thread_dump); }   // Dump guest thread state on a crash
      const char *names[argc + DM_GAME_NMOD + 8]; int n = 0;

@@ -1,15 +1,21 @@
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
-@@ -218,8 +218,14 @@
-         __weak DmGamepad *weakSelf = self;
-         [_menu addAction:[UIAction actionWithHandler:^(UIAction *a) { (void)a; [weakSelf reset]; }] forControlEvents:UIControlEventMenuActionTriggered];   // the menu opens: release every key and touch first
+@@ -337,6 +337,11 @@
+         [_menu addAction:[UIAction actionWithHandler:^(UIAction *a) { (void)a; [weakSelf showMenu]; }] forControlEvents:UIControlEventTouchDown];
+         [_menu addAction:[UIAction actionWithHandler:^(UIAction *a) { (void)a; [weakSelf reset]; kbd_reset(); }] forControlEvents:UIControlEventMenuActionTriggered];   // the menu opens: release every key and touch first
          [self addSubview:_menu];
 +        // First-launch layout from the game profile (DM_PAD_LAYOUT, atoi; the profile writes simple / full / touch and the packer turns it
 +        // into 0 / 1 / 2, the order game.py uses). The game-free shell is compiled against the placeholder profile, which asks for full:
 +        // that is the shell's own default, and a profile that sets no key keeps it (upstream's Mac host would compile game.py's default,
 +        // simple, instead -- the one key where the two differ, left as it is on purpose, see HANDOFF 1b). A layout the player picks is
 +        // saved in NSUserDefaults and takes precedence from then on, which is why the environment only decides the first launch.
+         const char *menuMode = getenv("DM_MENU_BUTTON");
+         if (menuMode && !strcmp(menuMode, "off")) _menuMode = DmMenuModeOff;
+         else if (menuMode && !strcmp(menuMode, "fade")) _menuMode = DmMenuModeFade;
+@@ -344,7 +349,8 @@
+         _menu.hidden = _menuMode == DmMenuModeOff;   // read once per start: the gear is the only way into the in-game menu, so that menu does not offer this switch
+         [self showMenu];
          NSNumber *saved = [NSUserDefaults.standardUserDefaults objectForKey:k_layout_key];
 -        int l = saved ? (int)saved.integerValue : DM_GAME_PAD_LAYOUT;
 +        const char *pad_env = getenv("DM_PAD_LAYOUT");

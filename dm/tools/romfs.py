@@ -105,6 +105,9 @@ _scan_descriptors: ContextVar[dict[str, tuple[tuple[int, int, int, int], int]] |
 @contextmanager
 def reuse_descriptors(roots):
     """Keep one backing descriptor per RomFS image for a scan. Each reader still owns a duplicate for pread and bounded mmap."""
+    if not hasattr(_os, 'pread'):
+        yield
+        return
     with ExitStack() as stack:
         descriptors = {}
         for path in dict.fromkeys(map(_os.path.abspath, roots)):
@@ -119,14 +122,11 @@ def reuse_descriptors(roots):
 
 
 def _resolve(path):
-    # One separator before splitting: on Windows abspath() returns backslashes, split('/') then yields a single part, no part
-    # ends in .img, and every read of a RomFS image falls back to the file system and fails (E:\...\RomFS.img\AS, shader_split's
-    # cra_jobs, 2026-11-05). The Mac never sees it. The rest of this module joins with '/', so this is the only place.
-    p = _os.path.abspath(_os.fsdecode(path)).replace('\\', '/')
-    parts = p.split('/')
+    p = _os.path.abspath(_os.fsdecode(path))
+    parts = (p.replace(_os.sep, '/') if _os.sep != '/' else p).split('/')
     for i, part in enumerate(parts):
         if not part.endswith('.img'): continue
-        image = '/'.join(parts[:i + 1])
+        image = _os.sep.join(parts[:i + 1])
         try: st = _os.stat(image)
         except OSError: continue
         if not _stat.S_ISREG(st.st_mode): continue
@@ -162,7 +162,10 @@ class _File(io.RawIOBase):
         # no such flag, so this is a no-op on a Mac.
         descriptors = _scan_descriptors.get()
         backing = descriptors.get(image.path) if descriptors is not None else None
-        self.fd = _os.dup(backing[1]) if backing is not None and backing[0] == _identity(image.stat) else _os.open(image.path, _os.O_RDONLY | getattr(_os, 'O_BINARY', 0))
+        if hasattr(_os, 'pread') and backing is not None and backing[0] == _identity(image.stat):
+            self.fd = _os.dup(backing[1])
+        else:
+            self.fd = _os.open(image.path, _os.O_RDONLY | getattr(_os, 'O_BINARY', 0))
         self.start, self.length = image.entry(k)[:2]
         self.pos = 0
         _fd_ranges[self.fd] = (self.start, self.length)
@@ -174,9 +177,23 @@ class _File(io.RawIOBase):
         pos = offset + (self.pos if whence == 1 else self.length if whence == 2 else 0)
         if whence not in (0, 1, 2) or pos < 0: raise ValueError('invalid seek')
         self.pos = pos; return pos
+    def _read_at(self, size):
+        if hasattr(_os, 'pread'): return _os.pread(self.fd, size, self.start + self.pos)
+        _os.lseek(self.fd, self.start + self.pos, _os.SEEK_SET)
+        return _os.read(self.fd, size)
+    def read(self, size=-1):
+        self._checkClosed()
+        rem = max(0, self.length - self.pos)
+        n = rem if size is None or size < 0 else min(size, rem)
+        if not n: return b''
+        data = self._read_at(n)
+        self.pos += len(data)
+        return data
     def readinto(self, buffer):
+        self._checkClosed()
         size = min(len(buffer), max(0, self.length - self.pos))
-        data = _pread(self.fd, size, self.start + self.pos)
+        if not size: return 0
+        data = self._read_at(size)
         buffer[:len(data)] = data; self.pos += len(data)
         return len(data)
     def close(self):

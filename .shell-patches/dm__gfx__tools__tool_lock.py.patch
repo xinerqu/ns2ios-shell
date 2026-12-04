@@ -30,7 +30,7 @@ diff --git a/dm/gfx/tools/tool_lock.py b/dm/gfx/tools/tool_lock.py
      except (OSError, subprocess.SubprocessError) as e: return f'{NO_RUN} ({e})'
      if r.returncode == 0 and r.stdout.strip(): return r.stdout.strip()
      return '%s (%s)' % (NO_RUN, (r.stderr.strip().splitlines() or r.stdout.strip().splitlines() or [f'exit code {r.returncode}'])[0])
-@@ -39,7 +46,9 @@
+@@ -39,13 +46,19 @@
      ran = not now['xlate_source'].startswith(NO_RUN)
      bad = [f'{k}: lock {want.get(k)} / actual {v}' for k, v in now.items() if want.get(k) != v and (ran or k != 'xlate_source')]
      if not ran: bad.append(no_run_message(now['xlate_source']))
@@ -40,17 +40,15 @@ diff --git a/dm/gfx/tools/tool_lock.py b/dm/gfx/tools/tool_lock.py
 +    elif now['xlate_source'] != xlate_source_sha() and want.get('xlate_source') != now['xlate_source']: bad.append(f'the translator was not built from the in-repo source: embedded source {now["xlate_source"]} / in repo {xlate_source_sha()} (rebuild it: dm/tools/native_tools.sh dmsh_xlate)')
      return bad
  
- if __name__ == '__main__':
-@@ -47,7 +56,11 @@
-     if a == ['--update-lock']:
-         t = tools_now()
-         if t['xlate_source'].startswith(NO_RUN): sys.exit('[RED] ' + no_run_message(t['xlate_source']))
--        if t['xlate_source'] != xlate_source_sha(): sys.exit(f'[RED] the translator was not built from the in-repo source (embedded {t["xlate_source"]} / in repo {xlate_source_sha()}): rebuild it first (dm/tools/native_tools.sh dmsh_xlate)')
-+        # Line endings decide this hash and a Windows checkout converts them, so a translator built there reports a digest
-+        # the tree cannot reproduce. Record what the translator says and let the lock be the authority, as check_tools does.
-+        if t['xlate_source'] != xlate_source_sha():
-+            print(f'[i] the translator embeds source {t["xlate_source"]}, the tree computes {xlate_source_sha()} '
-+                  '(line endings, e.g. a Windows checkout): recording what the translator reports')
-         open(LOCK, 'w').write('# Translation chain tool fingerprints (written by tool_lock.py --update-lock; regenerate after changing tools and commit it)\n' + ''.join(f'{k}\t{v}\n' for k, v in t.items()))
-         print('wrote', LOCK)
-     elif a == ['--check-tools']:
+ def update_lock(path=LOCK):
+     t = tools_now()
+     if t['xlate_source'].startswith(NO_RUN): sys.exit('[RED] ' + no_run_message(t['xlate_source']))
+-    if t['xlate_source'] != xlate_source_sha(): sys.exit(f'[RED] the translator was not built from the in-repo source (embedded {t["xlate_source"]} / in repo {xlate_source_sha()}): rebuild it first (dm/tools/native_tools.sh dmsh_xlate)')
++    # Line endings decide this hash and a Windows checkout converts them, so a translator built there reports a digest
++    # the tree cannot reproduce. Record what the translator says and let the lock be the authority, as check_tools does.
++    if t['xlate_source'] != xlate_source_sha():
++        print(f'[i] the translator embeds source {t["xlate_source"]}, the tree computes {xlate_source_sha()} '
++              '(line endings, e.g. a Windows checkout): recording what the translator reports')
+     missing = [k for k, v in t.items() if v == 'missing']
+     if missing: sys.exit(f'[RED] cannot update {path}: missing tools: {", ".join(missing)} (install/select the tested Xcode and run xcodebuild -downloadComponent MetalToolchain)')
+     with open(path, 'w') as f:

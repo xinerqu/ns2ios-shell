@@ -51,18 +51,24 @@ def check_tools(check_metal=True):
     elif now['xlate_source'] != xlate_source_sha() and want.get('xlate_source') != now['xlate_source']: bad.append(f'the translator was not built from the in-repo source: embedded source {now["xlate_source"]} / in repo {xlate_source_sha()} (rebuild it: dm/tools/native_tools.sh dmsh_xlate)')
     return bad
 
+def update_lock(path=LOCK):
+    t = tools_now()
+    if t['xlate_source'].startswith(NO_RUN): sys.exit('[RED] ' + no_run_message(t['xlate_source']))
+    # Line endings decide this hash and a Windows checkout converts them, so a translator built there reports a digest
+    # the tree cannot reproduce. Record what the translator says and let the lock be the authority, as check_tools does.
+    if t['xlate_source'] != xlate_source_sha():
+        print(f'[i] the translator embeds source {t["xlate_source"]}, the tree computes {xlate_source_sha()} '
+              '(line endings, e.g. a Windows checkout): recording what the translator reports')
+    missing = [k for k, v in t.items() if v == 'missing']
+    if missing: sys.exit(f'[RED] cannot update {path}: missing tools: {", ".join(missing)} (install/select the tested Xcode and run xcodebuild -downloadComponent MetalToolchain)')
+    with open(path, 'w') as f:
+        f.write('# Translation chain tool fingerprints (written by tool_lock.py --update-lock; regenerate after changing tools and commit it)\n' + ''.join(f'{k}\t{v}\n' for k, v in t.items()))
+    print('wrote', path)
+
 if __name__ == '__main__':
     a = sys.argv[1:]
     if a == ['--update-lock']:
-        t = tools_now()
-        if t['xlate_source'].startswith(NO_RUN): sys.exit('[RED] ' + no_run_message(t['xlate_source']))
-        # Line endings decide this hash and a Windows checkout converts them, so a translator built there reports a digest
-        # the tree cannot reproduce. Record what the translator says and let the lock be the authority, as check_tools does.
-        if t['xlate_source'] != xlate_source_sha():
-            print(f'[i] the translator embeds source {t["xlate_source"]}, the tree computes {xlate_source_sha()} '
-                  '(line endings, e.g. a Windows checkout): recording what the translator reports')
-        open(LOCK, 'w').write('# Translation chain tool fingerprints (written by tool_lock.py --update-lock; regenerate after changing tools and commit it)\n' + ''.join(f'{k}\t{v}\n' for k, v in t.items()))
-        print('wrote', LOCK)
+        update_lock()
     elif a == ['--check-tools']:
         bad = check_tools()
         for b in bad: print('[RED] translation chain tools do not match the lock file: ' + b)

@@ -7,6 +7,7 @@ import struct
 
 import nso_asm
 from loader_census import adrp, got_values, ldr64
+from monolith_fps import REVIEWED as monolith_intervals
 from nso_match import MatchError
 
 
@@ -90,6 +91,108 @@ lets_go_frame_period_binding = [{
 }]
 
 
+def check_sword_shield_period_table(module, start):
+    image = module.image
+    pointers = got_values(image)
+
+    def relocated_load(pc, register):
+        page_word, load_word = struct.unpack_from('<II', image, pc)
+        page = adrp(page_word, pc)
+        load = ldr64(load_word)
+        if page is None or load is None or page[0] != register or load[:2] != (register, register):
+            return 0
+        return pointers.get(page[1] + load[2], 0)
+
+    # The constructor installs the scheduler vtable at +0x118, and both app
+    # selectors dispatch through its second entry. Code fingerprints alone
+    # cannot check indirect callees or the relocated table they read.
+    vtable = relocated_load(start + 0x140, 9)
+    setter = pointers.get(vtable + 0x18, 0)
+    store = pointers.get(vtable + 0x20, 0)
+    # The setter indexes the table by w2 and dispatches to the store, which
+    # writes x2 into the slot selected by w1 (16-byte stride).
+    if (not module.text_end <= vtable <= len(image) - 0x28
+            or not 0 < setter <= module.text_end - 24
+            or not 0 < store <= module.text_end - 12
+            or image[setter + 8:setter + 24] != bytes.fromhex('02d962f8 080040f9 030940f9 60001fd6')
+            or image[store:store + 12] != bytes.fromhex('08d0218b 020900f9 c0035fd6')):
+        raise MatchError('the scheduler period setter or its store does not match')
+    table = relocated_load(setter, 8)
+    periods = struct.pack('<QQ', 16_666_667, 33_333_334)
+    if table < module.text_end or image[table:table + len(periods)] != periods:
+        raise MatchError('the first two scheduler periods are not 16,666,667 and 33,333,334 ns')
+
+
+# Both profiles opt in. Initialize both periods before the app can select
+# them again, then select the existing 60 Hz entry for each slot.
+sword_shield_scheduler = {
+    'name': 'Pokémon Sword and Shield 60 Hz scheduler',
+    'functions': [
+        {
+            'size': 0x3d8,
+            'fingerprints': ['bba2a1a33bbf5132b3399a5af36ff789bae05dc21b802bb57fb4320c06235460'],
+            'check': check_sword_shield_period_table,
+            'cuts': [(0x104, 'c90a9452893fa072', '69058a52c91fa072', 'initialize both scheduler periods to 16,666,667 ns')],
+        },
+        {
+            # Slot 0 determines the requested NVN present interval.
+            'size': 0x18,
+            'fingerprints': ['17049856cc31953040a4ccaa7b9b1748f10c1bc2ad398056b5e876c873b7a23d'],
+            'cuts': [(0xc, 'e2030032', '02008052', 'select the 60 Hz period for presentation')],
+        },
+        {
+            # Slot 1 supplies the update period in the existing 30 Hz animation units.
+            'size': 0x18,
+            'fingerprints': ['d7d4852003ea66eec39133cff3488bc94c596299dea9741185c9ad59d9b57515'],
+            'cuts': [(0x10, 'e2030032', '02008052', 'select the 60 Hz period for updates')],
+        },
+    ],
+}
+
+sword_shield_scheduler_binding = [{
+    'what': sword_shield_scheduler['name'], 'now': 'game', 'goal': 'game', 'purpose': 'frame rate',
+    'checked': 'Sword and Shield 1.0.0 and 1.3.2 match all three functions and both period table entries. Let’s Go, Pikachu! 1.0.2 has different app selectors and a different presentation routine',
+    'why': 'The two games select both periods in their application code. Their engine uses the existing table to pace presentation and scale updates. The three changes apply together.',
+}]
+
+
+# Trinity's refreshRate default is FPS30 (1) when the configuration has no
+# value. Select FPS60 (0) on that path. The game uses the same setting for the
+# initial NVN interval and its frame clocks. Explicit config values take the
+# other branch. Both parser layouts have the same fallback instruction.
+trinity_refresh_rate = [
+    {'name': 'Trinity 60 fps refresh rate', 'size': size, 'fingerprints': [fingerprint],
+     'cuts': [(0x3e0, '28008052', '08008052', 'default refreshRate to FPS60')]}
+    for size, fingerprint in (
+        (2824, '895e8ea3bfca304a45d6c32dc8fa6e0d3fa7a89e4cc5d1f3fe6401675f863eaa'),
+        (2768, 'acc4988bc1d3552528238b5c3054e43d41a968f151b2841067c7f807e3d43637'),
+    )
+]
+
+
+# Both SONIC FORCES profiles opt in. Select divisor 1 at startup and on the
+# loading event to render after each 1/60 s update. Keep the engine's clock
+# and its scene rate setter.
+sonic_forces_render_divisor = {
+    'name': 'SONIC FORCES 60 fps render cadence',
+    'functions': [
+        {'size': 0x190,
+         'fingerprints': ['2d5627557df471674b783c04ea9a975b80ec0d5b1d608ed554044243ff3d0805',
+                          'd07fad55c21b4af52ce8a564de98abb8b7e00ed55668a2b37b84d5123ef5ae8c'],
+         'cuts': [(0xe4, 'e8031f32', 'e8030032', 'Start with one update per render')]},
+        {'size': 0xb4,
+         'fingerprints': ['d698a698b2dd9e8f066e5019a2d22f410c5ff98639876d870425a000ffa7854e'],
+         'cuts': [(0x48, 'e1031f32', 'e1030032', 'Keep one update per render at load')]},
+    ],
+}
+
+sonic_forces_render_binding = [{
+    'what': sonic_forces_render_divisor['name'], 'now': 'game', 'goal': 'game', 'purpose': 'frame rate',
+    'checked': 'Both functions matched in 1.0.0 and 1.1.0. The call sites, divisor stores and 1.1.0 runtime cadence were checked on release 0100111004460000',
+    'why': 'The title selects the render divisor in its own startup and loading event. The host already honors its one-refresh present interval.',
+}]
+
+
 # Both METAL GEAR SOLID: Peace Walker - Master Collection Version Program 1 profiles (Western 010099801C4FA001 and Japanese 0100C6F01C4F8001)
 # import this rule through their MATCH_STUBS.
 #
@@ -166,6 +269,302 @@ peace_walker_render_thread_sync_binding = [{
     'what': 'render-thread synchronization (defer kick past set_resolve, track idle state in done event)', 'now': 'game', 'goal': 'game', 'purpose': 'race',
     'checked': '1.3.0 (v131072) main bca1a793…: complete kick_render/wait_render/RenderThread disassembly, DM_PROBE happens-before trace, 10/10 Western CPU-loaded Mac runs (2026-11-23), and 6/6 JP Mac runs plus campaign and A17 Pro validation (2026-11-24)',
     'why': "two data races in the game's own render-thread handshake (premature SignalEvent before set_resolve and unwaited startup kick leaving the done event stale), not a host or SDK bug; function-matched (MATCH_STUBS) across updates",
+}]
+
+peace_walker_60_fps = {
+    'name': 'Peace Walker native 60 Hz timing',
+    # Mode 0 waits one display VBlank and advances the game clock by one 60 Hz tick.
+    # Use it for the ordinary frame path. Explicit scene rates still come from w8.
+    'size': 0x570,
+    'fingerprints': [
+        '2e0fa526f37d582172896856ec47952c63ff38bd8288b3864d4f7558c46f6f96',  # 1.3.0
+        '970495664cab082e26d582c9a0109642841c130e06a62b12e87a0125d93d9832',  # base
+    ],
+    'cuts': [(0xb8, '13159f1a', '13119f1a', 'select one VBlank for ordinary game frames')],  # csinc → csel w19, w8, wzr, ne
+}
+
+peace_walker_60_fps_binding = [{
+    'what': 'Peace Walker native 60 Hz timing', 'now': 'game', 'goal': 'game', 'purpose': 'frame rate',
+    'checked': 'base and 1.3.0 timing selector disassembly and 1.3.0 stock and patched Mac campaign runs',
+    'why': "Peace Walker selects its display VBlank count and simulation step together. NVN already accepts one refresh per present, and the SDK supplies each VBlank.",
+}]
+
+
+def _bf2_camera_step(ctx):
+    """Keep the 30 Hz stick sensitivity at the native 60 Hz interval."""
+    setter = ctx.others['Monolith interval setter']
+    if setter is None:
+        return
+    interval = ctx.address(setter)  # GOT slot for the live interval
+    assert interval % 8 == 0
+    angular_step = ctx.base + 0x8b4
+    ctx.site(angular_step, '2909201e')  # fmul s9, s9, s0
+
+    # The camera still uses a 1/30 s step after applying its stick curve and gain.
+    # x9, s2 and the condition flags are dead here. x8 must keep its page.
+    step = ctx.here()
+    ctx.emit(0x1e200929)  # fmul s9, s9, s0
+    ctx.emit(nso_asm.ADRP(9, ctx.here(), interval))
+    ctx.emit(nso_asm.LDRX(9, 9, (interval & 0xfff) // 8))
+    ctx.emit(0xb9400129)  # ldr w9, [x9]
+    ctx.emit(0x7100053f)  # cmp w9, #1
+    ctx.emit(nso_asm.BEQ(ctx.here(), ctx.here() + 16) | 1)  # b.ne to the return branch
+    ctx.emit(0x1e2c1002)  # fmov s2, #0.5
+    ctx.emit(0x1e220908)  # fmul s8, s8, s2
+    ctx.emit(0x1e220929)  # fmul s9, s9, s2
+    ctx.emit(nso_asm.B(ctx.here(), angular_step + 4))
+    ctx.put(angular_step, [nso_asm.B(angular_step, step)], 'player camera: scale yaw and pitch for a one-vsync interval')
+    ctx.fps_ready = True
+
+
+_bf2_interval_setter = next(impl.setter for impl in monolith_intervals if impl.name == 'Monolith 2')
+
+# The orbit routine has one direct caller in each reviewed build. The camera is BF2 game code,
+# so the Xenoblade Chronicles 2 and standalone Torna profiles opt in to this rule.
+bf2_camera_step = {
+    'name': 'player camera angular step follows the native interval', 'size': 0xa34,
+    'fingerprints': ['04a145b5853efe2040c4dcb9fb5c741ea10f6d10fbcbd398867e4c9568a8702e',
+                     'b47e67d45060ecbebb27a7153f59fcb0da35cca81684a7c0a0e8eb215447bd14',
+                     '758916545f0c04b13cc101de759bc20ef19bc5421a5475bbf7c5db34e107b001',
+                     '9717027db79c45a8bec9e2e7c9d7238bef4c7a70c76783df00c1339ec56a368f'],
+    'stub': _bf2_camera_step, 'fps_required': True,
+    'called_by': {'size': 0x984, 'call': 0x1b8,
+                  'fingerprints': ['e5a39964238bf0f62bac60f46fd528b2cd23df00d4b38e066da1a1aa2fcdd5b5',
+                                   '1c973ce2414271e2f8653713ca148fc801eea8337704259aa95c45540b98ce99',
+                                   'bb539f22f8095c1dbdf9f8f3a31627cd808abffe0a1043520307b1ae94467705',
+                                   '2f3f27cca5de3f79f0f863293700570ede9ff55fca500f8fa86a0c2147157330']},
+    'others': {'Monolith interval setter': {'size': _bf2_interval_setter.size,
+                                           'fingerprints': [_bf2_interval_setter.fingerprint]}},
+}
+bf2_camera_binding = [
+    {'what': 'player camera angular step follows the native interval', 'now': 'game', 'goal': 'game',
+     'purpose': 'frame rate',
+     'why': 'The BF2 player camera adds its stick turn once per update using a fixed 1/30 s step. Halve yaw and pitch at a one-vsync interval.',
+     'checked': 'unique camera call, angular updates and interval setter checked in Xenoblade Chronicles 2 1.0.0/2.1.0 and Torna 1.0.0/2.0.1'},
+]
+
+
+def find_sora_allocator_multiplier(fn):
+    """Locate the SORA allocator's 10.0x reservation multiplier before nn::os::AllocateAddressRegion.
+
+    Verifies the straight-line computation before the sole AllocateAddressRegion call
+    (64 KiB capacity align, ucvtf, fmov #10.0, fmul, fcvtzu, +0x1fffff, 2 MiB align into a
+    callee-saved size register passed in x1, stack slot &out_base in x0) and verifies that
+    after the call the size register is used only once (sub x2, xSize, xCap feeding a call)
+    besides epilogue stack restores, so lowering 10.0 -> 2.75 keeps capacity and tail bounds in sync.
+    """
+    from capstone.arm64_const import ARM64_OP_IMM, ARM64_OP_MEM, ARM64_OP_REG
+    if len(fn.calls) != 1:
+        raise MatchError(f'expected 1 AllocateAddressRegion call in initializer, got {len(fn.calls)}')
+    call_idx = fn.calls[0] // 4
+    ins = fn._decoded()
+    targets = fn.branch_targets()
+
+    def base_reg(name):
+        if name in ('fp', 'x29', 'w29'): return 'x29'
+        if name in ('lr', 'x30', 'w30'): return 'x30'
+        if len(name) >= 2 and name[0] in 'wx' and name[1:].isdigit(): return 'x' + name[1:]
+        if len(name) >= 2 and name[0] in 'bhsdqv' and name[1:].isdigit(): return 'v' + name[1:]
+        return name
+
+    def reg_num(op, idx, prefix):
+        if idx >= len(op.operands) or op.operands[idx].type != ARM64_OP_REG:
+            return None
+        name = op.reg_name(op.operands[idx].reg)
+        if name.startswith(prefix) and name[len(prefix):].isdigit():
+            return int(name[len(prefix):])
+        return None
+
+    def last_write(reg, before, start):
+        want = base_reg(reg)
+        for i in range(before - 1, start - 1, -1):
+            _, writes = ins[i].regs_access()
+            if any(base_reg(ins[i].reg_name(r)) == want for r in writes):
+                return i
+        return None
+
+    def is_sp_restore(op):
+        if op.mnemonic not in ('ldr', 'ldp') or not op.operands:
+            return False
+        mem = op.operands[-1]
+        return mem.type == ARM64_OP_MEM and op.reg_name(mem.mem.base) == 'sp'
+
+    blk_start = call_idx
+    while blk_start > max(0, call_idx - 16):
+        if fn.start + 4 * blk_start in targets:
+            break
+        prev = ins[blk_start - 1]
+        if prev.mnemonic.startswith(('b', 'cb', 'tb')) or prev.mnemonic == 'ret':
+            break
+        blk_start -= 1
+
+    # arg0: &out_base on stack (add x0, sp, #imm)
+    x0_idx = last_write('x0', call_idx, blk_start)
+    if (x0_idx is None or ins[x0_idx].mnemonic != 'add' or len(ins[x0_idx].operands) != 3
+            or reg_num(ins[x0_idx], 0, 'x') != 0
+            or ins[x0_idx].operands[1].type != ARM64_OP_REG or ins[x0_idx].reg_name(ins[x0_idx].operands[1].reg) != 'sp'
+            or ins[x0_idx].operands[2].type != ARM64_OP_IMM):
+        raise MatchError('AllocateAddressRegion arg0 is not a stack slot address')
+    out_slot = ins[x0_idx].operands[2].imm
+
+    # arg1: mov x1, xSize (callee-saved x19..x28)
+    x1_idx = last_write('x1', call_idx, blk_start)
+    if x1_idx is None or ins[x1_idx].mnemonic != 'mov' or reg_num(ins[x1_idx], 0, 'x') != 1:
+        raise MatchError('AllocateAddressRegion arg1 is not mov x1, xSize')
+    size_reg = reg_num(ins[x1_idx], 1, 'x')
+    if size_reg is None or not 19 <= size_reg <= 28:
+        raise MatchError('AllocateAddressRegion size is not held in a callee-saved register')
+    if last_write(f'x{size_reg}', call_idx, x1_idx + 1) is not None:
+        raise MatchError('reservation size register overwritten before AllocateAddressRegion')
+
+    # xSize = xTmp & ~0x1fffff (2 MiB alignment)
+    align_idx = last_write(f'x{size_reg}', x1_idx, blk_start)
+    if (align_idx is None or ins[align_idx].mnemonic != 'and' or len(ins[align_idx].operands) != 3
+            or reg_num(ins[align_idx], 0, 'x') != size_reg
+            or ins[align_idx].operands[2].type != ARM64_OP_IMM
+            or (ins[align_idx].operands[2].imm & 0xffffffffffffffff) != 0xffffffffffe00000):
+        raise MatchError('reservation size is not aligned to 2 MiB')
+    tmp_reg = reg_num(ins[align_idx], 1, 'x')
+    if tmp_reg is None:
+        raise MatchError('unexpected source register for 2 MiB alignment')
+
+    # xTmp = xCvt + xMask, with wMask = 0x1fffff
+    add_idx = last_write(f'x{tmp_reg}', align_idx, blk_start)
+    if (add_idx is None or ins[add_idx].mnemonic != 'add' or len(ins[add_idx].operands) != 3
+            or reg_num(ins[add_idx], 0, 'x') != tmp_reg
+            or ins[add_idx].operands[2].shift.value != 0 or ins[add_idx].operands[2].ext != 0):
+        raise MatchError('2 MiB round-up add not found')
+    lhs, rhs = reg_num(ins[add_idx], 1, 'x'), reg_num(ins[add_idx], 2, 'x')
+    if lhs is None or rhs is None:
+        raise MatchError('2 MiB round-up add operands are not registers')
+
+    cvt_idx = None
+    for a, b in ((lhs, rhs), (rhs, lhs)):
+        ia, ib = last_write(f'x{a}', add_idx, blk_start), last_write(f'x{b}', add_idx, blk_start)
+        if (ia is not None and ib is not None
+                and ins[ia].mnemonic == 'fcvtzu' and reg_num(ins[ia], 0, 'x') == a
+                and ins[ib].mnemonic == 'mov' and reg_num(ins[ib], 0, 'w') == b
+                and ins[ib].operands[1].type == ARM64_OP_IMM and ins[ib].operands[1].imm == 0x1fffff):
+            cvt_idx = ia
+            break
+    if cvt_idx is None:
+        raise MatchError('expected fcvtzu + 0x1fffff round-up before 2 MiB alignment')
+
+    prod_fp = reg_num(ins[cvt_idx], 1, 'd')
+    if prod_fp is None:
+        raise MatchError('fcvtzu input is not a double register')
+
+    # dProd = dCap * dMul, with fmov dMul, #10.0 and ucvtf dCap, xCap
+    fmul_idx = last_write(f'd{prod_fp}', cvt_idx, blk_start)
+    if fmul_idx is None or ins[fmul_idx].mnemonic != 'fmul' or reg_num(ins[fmul_idx], 0, 'd') != prod_fp:
+        raise MatchError('expected fmul feeding fcvtzu')
+    fa, fb = reg_num(ins[fmul_idx], 1, 'd'), reg_num(ins[fmul_idx], 2, 'd')
+    if fa is None or fb is None:
+        raise MatchError('fmul operands are not double registers')
+
+    fmov_idx = ucvtf_idx = None
+    for ma, ca in ((fa, fb), (fb, fa)):
+        im, ic = last_write(f'd{ma}', fmul_idx, blk_start), last_write(f'd{ca}', fmul_idx, blk_start)
+        if (im is not None and ic is not None
+                and (fn.words[im] & 0xffffffe0) == 0x1e649000 and (fn.words[im] & 31) == ma
+                and ins[ic].mnemonic == 'ucvtf' and reg_num(ins[ic], 0, 'd') == ca):
+            fmov_idx, ucvtf_idx = im, ic
+            break
+    if fmov_idx is None:
+        raise MatchError('expected fmov d*, #10.0 and ucvtf d*, xCap feeding fmul')
+    if sum(1 for i in range(blk_start, call_idx) if (fn.words[i] & 0xffffffe0) == 0x1e649000) != 1:
+        raise MatchError('multiple fmov d*, #10.0 instructions in pre-call block')
+
+    cap_reg = reg_num(ins[ucvtf_idx], 1, 'x')
+    if cap_reg is None or not 19 <= cap_reg <= 28 or cap_reg == size_reg:
+        raise MatchError('allocator capacity is not in a distinct callee-saved register')
+    cap_align = last_write(f'x{cap_reg}', ucvtf_idx, blk_start)
+    if (cap_align is None or ins[cap_align].mnemonic != 'and' or len(ins[cap_align].operands) != 3
+            or reg_num(ins[cap_align], 0, 'x') != cap_reg or reg_num(ins[cap_align], 1, 'x') != cap_reg
+            or ins[cap_align].operands[2].type != ARM64_OP_IMM
+            or (ins[cap_align].operands[2].imm & 0xffffffffffffffff) != 0xffffffffffff0000):
+        raise MatchError('allocator capacity is not 64 KiB aligned before ucvtf')
+    if last_write(f'x{cap_reg}', call_idx, cap_align + 1) is not None:
+        raise MatchError('allocator capacity register modified before AllocateAddressRegion')
+
+    # Post-call check: cbz w0, ok; ok loads out_base from [sp, #out_slot]; xSize is only read by one `sub x2, xSize, xCap` feeding a call.
+    if (call_idx + 1 >= len(ins) or ins[call_idx + 1].mnemonic != 'cbz'
+            or reg_num(ins[call_idx + 1], 0, 'w') != 0
+            or len(ins[call_idx + 1].operands) != 2 or ins[call_idx + 1].operands[1].type != ARM64_OP_IMM):
+        raise MatchError('expected cbz w0 after AllocateAddressRegion')
+    ok_addr = ins[call_idx + 1].operands[1].imm
+    if not (fn.start + 4 * (call_idx + 1) < ok_addr < fn.end) or (ok_addr - fn.start) % 4:
+        raise MatchError('cbz w0 success target is outside the function')
+    ok_idx = (ok_addr - fn.start) // 4
+    ok_op = ins[ok_idx]
+    if (ok_op.mnemonic != 'ldr' or len(ok_op.operands) != 2 or reg_num(ok_op, 0, 'x') is None
+            or ok_op.operands[1].type != ARM64_OP_MEM
+            or ok_op.reg_name(ok_op.operands[1].mem.base) != 'sp'
+            or ok_op.operands[1].mem.disp != out_slot):
+        raise MatchError('AllocateAddressRegion success path does not load returned base from stack slot')
+    size_base, cap_base = f'x{size_reg}', f'x{cap_reg}'
+    sub_idx = None
+    for i in range(call_idx + 1, len(ins)):
+        op = ins[i]
+        reads, writes = op.regs_access()
+        rset = {base_reg(op.reg_name(r)) for r in reads}
+        wset = {base_reg(op.reg_name(r)) for r in writes}
+        if size_base in wset and not is_sp_restore(op):
+            raise MatchError(f'unexpected write to {size_base} at +{i * 4:#x}')
+        if size_base in rset:
+            if (sub_idx is not None or i <= ok_idx or op.mnemonic != 'sub' or len(op.operands) != 3
+                    or reg_num(op, 0, 'x') != 2
+                    or reg_num(op, 1, 'x') != size_reg or reg_num(op, 2, 'x') != cap_reg
+                    or op.operands[2].shift.value != 0 or op.operands[2].ext != 0):
+                raise MatchError(f'unexpected use of {size_base} at +{i * 4:#x}')
+            sub_idx = i
+    if sub_idx is None:
+        raise MatchError(f'tail range sub x2, {size_base}, {cap_base} not found after AllocateAddressRegion')
+    for i in range(ok_idx, sub_idx):
+        _, writes = ins[i].regs_access()
+        if any(base_reg(ins[i].reg_name(r)) == cap_base for r in writes):
+            raise MatchError(f'capacity register {cap_base} overwritten before tail range calculation at +{i * 4:#x}')
+    fed_call = False
+    for i in range(sub_idx + 1, min(sub_idx + 7, len(ins))):
+        op = ins[i]
+        if op.mnemonic == 'bl':
+            fed_call = True
+            break
+        if op.mnemonic.startswith(('b', 'cb', 'tb')) or op.mnemonic == 'ret':
+            break
+        _, writes = op.regs_access()
+        if any(base_reg(op.reg_name(r)) == 'x2' for r in writes):
+            break
+    if not fed_call:
+        raise MatchError('tail range size in x2 does not feed a direct call')
+
+    old_word = fn.words[fmov_idx]
+    rd = old_word & 31
+    new_word = 0x1e60d000 | rd  # fmov d<rd>, #2.75
+    return [(fmov_idx * 4,
+             struct.pack('<I', old_word).hex(),
+             struct.pack('<I', new_word).hex(),
+             f'SORA allocator: fmov d{rd},#10.0 → fmov d{rd},#2.75')]
+
+
+# Trails in the Sky 1st Chapter profiles (international 01002C9022770000 and Asian 01001E9023920000)
+# import this rule through their MATCH_CUTS. SORA's allocator multiplies its 64 KiB-aligned capacity
+# (0x48200000 = 1.13 GiB) by 10.0, rounds up to 2 MiB (11.27 GiB), and uses that size for both
+# nn::os::AllocateAddressRegion and the tail free-range end (size - capacity). Lowering 10.0 -> 2.75
+# yields a 3.10 GiB region that fits the 3.375 GiB iPhone alias region; alias_only restores 10.0 on Mac.
+sora_allocator_reservation = {
+    'name': 'SORA allocator reservation multiplier for the iPhone alias region',
+    'calls': '_ZN2nn2os21AllocateAddressRegionEPmm',
+    'find': find_sora_allocator_multiplier,
+    'alias_only': True,
+}
+
+sora_allocator_reservation_binding = [{
+    'what': sora_allocator_reservation['name'],
+    'now': 'game', 'goal': 'engine', 'purpose': 'address space',
+    'why': 'the import-anchored SORA initializer computes both the SDK reservation and its tail free range from this multiplier',
+    'blocked': 'sharing the cut requires checking the resulting address layout on other SORA titles',
+    'checked': '1st Chapter 1.0.0/1.0.6 and 2nd Chapter 1.0.0/1.0.4 match offline; 1.0.6 iPhone-layout boot on Mac; Asian 1.0.6.1 (01001E9023920000, main 6656ba1b…) Mac region check and iPhone 18 Pro Max playtest through Rolent and beyond (2026-12-02)',
 }]
 
 
@@ -299,7 +698,49 @@ def redengine_histogram_clear_barrier_37(ctx):
             'REDengine 3 histogram: wait for luminance histogram clear before dispatching fill')
 
 
+# Anvil's indirect culling initializer clears the instance counts through an R32F buffer image.
+# The next dispatch uses R32UI atomics on the same words. The pass records its first barrier
+# after both dispatches, so a late clear can erase the entries the culling pass appended.
+# The clear binder serves other shaders too. Patch its caller in the culling pass,
+# reusing the engine's own NVN barrier entry and command buffer immediately after the clear.
+def anvil_indirect_count_barrier(ctx):
+    clear = ctx.others['clear']
+    cull = ctx.others['cull']
+    if clear is None or cull is None:
+        return
+    clear_call = ctx.base + 0x4c
+    cull_call = ctx.base + 0x7c
+    barrier_path = clear + 0x7a0
+    ctx.site(clear_call - 0x10, 'e10313aae5031faae6031faaf70300aa')  # x19 holds the clear binder's second argument
+    ctx.site(clear_call, nso_asm.BL(clear_call, clear).to_bytes(4, 'little').hex())
+    ctx.site(cull_call, nso_asm.BL(cull_call, cull).to_bytes(4, 'little').hex())
+    ctx.site(clear + 0x590, '682e41f9150140f9')  # the binder takes x21 from *[x19 + 0x258]
+    ctx.site(barrier_path + 4, 'a00e40f908cd47f900013fd6')  # x0 = [x21 + 0x18], then load and call the barrier entry
+    barrier = ctx.address(barrier_path, barrier_path + 8)
+    entry = ctx.here()
+    ctx.emit(nso_asm.STP_PRE(31, 30, 31, -16))
+    ctx.emit(nso_asm.BL(ctx.here(), clear))
+    ctx.emit(nso_asm.LDRX(8, 19, 0x258 // 8))
+    ctx.emit(nso_asm.LDRX(8, 8))
+    ctx.emit(nso_asm.LDRX(0, 8, 0x18 // 8))
+    ctx.emit(0x52800221)  # mov w1, #0x11 (ORDER_PRIMITIVES | INVALIDATE_TEXTURE)
+    ctx.emit(nso_asm.ADRP(8, ctx.here(), barrier))
+    ctx.emit(nso_asm.LDRX(8, 8, (barrier & 0xfff) // 8))
+    ctx.emit(nso_asm.BLR(8))
+    ctx.emit(nso_asm.LDP_POST(31, 30, 31, 16))
+    ctx.emit(nso_asm.BR(30))
+    ctx.put(clear_call, [nso_asm.BL(clear_call, entry)], 'Anvil: order the indirect count clear before culling')
+
+
 MATCH_STUBS = {'main': [
+    {'name': 'Anvil indirect culling count barrier',
+     'size': 0x184,
+     'fingerprints': ['fcb56ad3ad144d1872e7934bae9e844c402ff0c0bd318de2829bc5bf11cfca4c'],
+     'stub': anvil_indirect_count_barrier,
+     'others': {
+         'clear': {'size': 0xba0, 'fingerprints': ['0a537a1205bc70d5bd9701778ee0b03935d24db8434c40e7f8b6b94ae603c5f4']},
+         'cull': {'size': 0xdd8, 'fingerprints': ['58e0b10bebc2b59cfe1b78381ecb87aa306b8d34fdc3098d964181a2ed669ba7']},
+     }},
     {'name': 'REDengine 3 luminance histogram clear barrier',
      'size': 0xbc,
      'fingerprints': ['2180401065dc03ef72323e0503097ece2383ccd168dea21ab0a6c351805b5fa6'],

@@ -1,7 +1,7 @@
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
-@@ -30,6 +30,9 @@
+@@ -36,6 +36,9 @@
  const char *front_ios_device_check(void);   // main.m: why this device cannot run the games (its GPU has no BC textures; NULL = supported)
  bool front_ios_hud_enabled_from_saved_choice(void);   // main.m: the saved choice enabled Metal's HUD at launch
  bool dm_show_launcher(void *view_controller, void (*done)(void));   // Launcher.swift: false = no launcher (no dm/launcher.json, or DM_LAUNCHER=0)
@@ -11,8 +11,8 @@ diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
  void dm_prewarm_upload_schedule(void);
  
  static CAMetalLayer *g_layer;
-@@ -108,6 +111,16 @@
- static DmRootVC *g_root;
+@@ -121,6 +124,16 @@
+ }
  static CGFloat g_picture_aspect = DM_PICTURE_16_9;   // the presented picture's width / height (front_picture_shape); main thread
  static void launcher_done(void) { [g_root startGame]; }
 +// The library picked a game: dm_shell_start_game() has already set its environment and begun the host's early loading (Library.swift),
@@ -28,7 +28,7 @@ diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
  @implementation DmRootVC
  - (void)loadView { self.view = [DmRootView new]; }
  - (void)showHint:(NSString *)text {   // why the game cannot start, centered over the black screen
-@@ -191,6 +204,9 @@
+@@ -220,6 +233,9 @@
      [self.view setNeedsLayout]; [self.view layoutIfNeeded];
      UIApplication.sharedApplication.idleTimerDisabled = YES;
      tv_attach();   // a TV connected while the launcher showed
@@ -38,7 +38,7 @@ diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
      front_ios_boot();
  }
  - (void)viewDidLayoutSubviews {
-@@ -237,6 +253,11 @@
+@@ -268,6 +284,11 @@
      }
      if (self.launched || !front_ios_boot_ok()) return;
      self.launched = YES; g_root = self;
