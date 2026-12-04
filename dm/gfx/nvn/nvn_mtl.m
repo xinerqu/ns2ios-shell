@@ -1637,6 +1637,24 @@ static _Thread_local int t_valve_refused;   // this thread's last big_new found 
 static int res_valve_ok(uint64_t n);   // the residency valve, defined beside pool_buf
 static int g_bidx[BIG_MAX], g_bidx_ok;   // g_big's indices by lo, for big_of: every pool over BIG_MIN is in here now, and a lookup must not walk them
 static int big_cmp(const void *x, const void *y) { uintptr_t a = g_big[*(const int *)x].lo, b = g_big[*(const int *)y].lo; return a < b ? -1 : a > b; }
+static int pool_res_note(id<MTLBuffer> buf, char *out, size_t n) {
+    if (!buf || !out || !n) return 0;
+    out[0] = 0;
+    int found = 0;
+    pthread_mutex_lock(&g_mu);
+    for (int i = 0; i < g_npool; i++) {
+        const pool_ent *p = &g_pools[i];
+        if (p->buf != buf) continue;
+        int gm = addr_meets(p->lo, p->hi);
+        const char *use = gm && p->n_other ? "gmem_map+direct" : gm ? "gmem_map-only" : p->n_other ? "direct" : p->n_tex_reads ? "tex-upload" : "unlooked";
+        const char *span = p->reach == REACH_WHOLE ? ", whole-big" : (p->reach == REACH_SHORT || big_of(p->lo) >= 0) ? ", chunk" : "";
+        snprintf(out, n, " [pool flags %#x, %s, other %u, tex %u%s]", p->flags, use, p->n_other, p->n_tex_reads, span);
+        found = 1;
+        break;
+    }
+    pthread_mutex_unlock(&g_mu);
+    return found;
+}
 static int big_by_mem(const void *mem) { for (int i = 0; i < g_nbig; i++) if (g_big[i].mem == mem) return i; return -1; }
 static int big_of(uint64_t addr) {   // caller holds g_mu
     if (!g_bidx_ok) { for (int i = 0; i < g_nbig; i++) g_bidx[i] = i; qsort(g_bidx, (size_t)g_nbig, sizeof g_bidx[0], big_cmp); g_bidx_ok = 1; }
