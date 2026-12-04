@@ -17,6 +17,7 @@ def sha16(p):
 def tools_now(check_metal=True):
     """Actual tool fingerprints: the translator (a native executable that holds the Ryujinx shader library), spirv-cross, metal compiler (macOS / iOS)"""
     xl = os.path.join(XLATE_DIR, 'dmsh_xlate')
+    if not os.path.isfile(xl) and os.path.isfile(xl + '.exe'): xl += '.exe'   # a Windows build is dmsh_xlate.exe, as xlate_embedded already knows
     t: dict = {'dmsh_xlate': sha16(xl) if os.path.isfile(xl) else 'missing'}
     t['xlate_source'] = xlate_embedded()
     sc = shutil.which(SPIRV_CROSS)
