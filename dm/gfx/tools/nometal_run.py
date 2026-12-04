@@ -575,6 +575,29 @@ def _shim(args, *a, **k):
     return _real(args, *a, **k)
 
 
+
+class _ShimPopen:
+    """Stands in for subprocess.Popen on the no-compiler route.
+
+    Upstream's chain learned to launch the Metal tools with Popen directly (dmsh_pch.spawn_run, 2026-12-05): this
+    file only replaced subprocess.run, so a `xcrun ... -x metal-header` through Popen looked for a real xcrun and
+    the whole translation stopped with WinError 2. Every call is answered by the same shim, and the object carries
+    what spawn_run uses: context manager, communicate, returncode, kill, wait."""
+
+    def __init__(self, args, **kwargs):
+        self._r = _shim(list(args) if isinstance(args, (list, tuple)) else args, **kwargs)
+        self.args = args
+
+    def __enter__(self): return self
+    def __exit__(self, *exc): return False
+    def communicate(self, input=None, timeout=None): return (self._r.stdout, self._r.stderr)
+    @property
+    def returncode(self): return self._r.returncode
+    def poll(self): return self._r.returncode
+    def kill(self): pass
+    def terminate(self): pass
+    def wait(self, timeout=None): return self._r.returncode
+
 if __name__ == '__main__':
     # ASCII only, like every line below that this process prints: nxn_pack.step_translate captures this output with
     # text=True, which decodes with the console's code page (GBK on a Chinese Windows), and one undecodable line turns
@@ -589,6 +612,9 @@ if __name__ == '__main__':
                                                 if t else 'NOT used, so the libraries hold source and the phone compiles them'))
         sys.exit(0)
     subprocess.run = run
+    # Upstream's dmsh_pch launches the tools through Popen, which subprocess.run's replacement never saw.
+    # Without the tools, the same shim answers those calls (2026-12-05: WinError 2 in the header step).
+    if not tools(): subprocess.Popen = _ShimPopen
     # 补丁与工具**互不影响**，两条路都打（2026-11-08 修；此前是有工具就跳过，上游的 cut 于是拿到一个没编出来的库，
     # 248 个侧库全失败）。区别只在主库那个文件里放什么：编得过放 metallib，编不过放源码，没工具一律源码。
     # The patch and the tools are independent -- it is applied on either route (2026-11-08: skipping it when the tools were
