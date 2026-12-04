@@ -56,6 +56,7 @@ private struct LauncherView: View {
     let play: () -> Void
     @State private var memory = os_proc_available_memory()
     @State private var inAdvanced = false
+    @State private var showingCheats = false
     @State private var checking = false
     @State private var check = 0   // which Play the running check is for: one the player went on from without it is dropped
     @State private var report: SaveSyncReport?
@@ -199,9 +200,17 @@ private struct LauncherView: View {
                         if PrewarmUpload.available { PrewarmUploadRow() }
                     }
                 }
-                // This fork's cheat panel: the launcher's own page keeps it, as it always had it. Upstream replaced the List
-                // with a scroll of Boxes and a Section draws nothing there, so CheatsSection(plain: true) gives the rows alone.
-                Box { CheatsSection(plain: true) }
+                // This fork's cheat panel. Upstream's page is a scroll of Boxes now, where a Section (what CheatsSection is, for
+                // the library page's List) draws nothing: a row opens it in its own list instead, as the library page does.
+                Box {
+                    Button { showingCheats = true } label: {
+                        HStack(spacing: 12) {
+                            RowLabel(icon: "wand.and.stars") { Text(CheatsSection.L("Cheat codes", "金手指")) }
+                            Spacer(minLength: 8)
+                            Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                        }
+                    }
+                }
                 Box(inset: false) {
                     AdvancedNavRow(changed: advancedChangedCount, open: openAdvanced)
                 }
@@ -217,6 +226,13 @@ private struct LauncherView: View {
             .padding(.horizontal, 16).padding(.vertical, 16)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .sheet(isPresented: $showingCheats) {
+            NavigationStack {
+                List { CheatsSection() }
+                    .navigationTitle(CheatsSection.L("Cheat codes", "金手指"))
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showingCheats = false } } }
+            }
+        }
     }
 
     private var advancedPage: some View {

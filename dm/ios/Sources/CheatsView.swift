@@ -101,31 +101,8 @@ struct CheatsSection: View {
     private var visibleNames: [String] { names.filter { !isCode($0) } }
     private var hiddenCode: [String] { names.filter { isCode($0) } }
 
-    /// true: the rows without the List section around them. The launcher's page is a scroll of solid Boxes now (upstream
-    /// replaced its List on 2026-12-05), and a Section draws nothing there; the colours follow the container too, because
-    /// the library page still draws over the game picture (white) and a Box is a solid surface (system colours).
-    var plain: Bool = false
-
-    private var strongStyle: AnyShapeStyle { plain ? AnyShapeStyle(.primary) : AnyShapeStyle(.white) }
-    private var noteStyle: AnyShapeStyle { plain ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.white.opacity(0.85)) }
-
     var body: some View {
-        Group {
-            if plain { content } else { Section { content } }
-        }
-        .onAppear {
-            loadArmed()                          // a run died with these on: they are off from now, and why is on screen
-            guessedCode = Self.codeSet(text, tid: tid)     // its own estimate first: it needs no run, and last-run.txt may not exist yet
-            loadLastRun()                        // what the host made of the last run; the measured column overrides the estimate
-            pruneCode()
-            Self.applySaved(dir: dirURL)         // puts the saved text and switches in place, for a launch that goes straight to Play
-        }
-        .sheet(isPresented: $editorOpen) {
-            CheatEditor(initial: text) { commitText($0) }
-        }
-    }
-
-    @ViewBuilder private var content: some View {
+        Section {
             if !crashed.isEmpty {
                 Text(Self.L("The last run crashed with these on, so they are off now: \(crashed.joined(separator: ", ")). Switch one back on only if you want to try it again.",
                              "上次开着这些时崩溃了，已自动关闭：\(crashed.joined(separator: "、"))。想再试请手动打开。"))
@@ -133,14 +110,14 @@ struct CheatsSection: View {
             }
             if names.isEmpty {
                 Text(Self.L("Paste the codes below, then switch on the entries you want.", "把金手指文本粘贴到下面，然后打开你要的条目。"))
-                    .font(.footnote.weight(.medium)).foregroundStyle(noteStyle)
+                    .font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.85))
             }
             ForEach(visibleNames, id: \.self) { name in
                 VStack(alignment: .leading, spacing: 2) {
                     Toggle(name, isOn: Binding(get: { selected.contains(name) }, set: { setOn(name, $0) }))
-                        .font(.body.weight(.semibold)).foregroundStyle(strongStyle)
+                        .font(.body.weight(.semibold)).foregroundStyle(.white)
                     if lastRun[name]?.measured == "data" {
-                        Text(Self.L("Changes values — safe", "改数值 —— 安全")).font(.footnote.weight(.medium)).foregroundStyle(noteStyle)
+                        Text(Self.L("Changes values — safe", "改数值 —— 安全")).font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.85))
                     }
                     if let st = lastRun[name], st.state == "dead" || st.state == "unsupported" {
                         Text(st.state == "dead" ? Self.L("Turned off on the last run: ", "上次被关闭：") + Self.reason(st.why) : Self.L("Not supported: ", "不支持：") + Self.reason(st.why))
@@ -162,7 +139,7 @@ struct CheatsSection: View {
                     Spacer()
                     Image(systemName: "square.and.pencil")
                 }
-                .foregroundStyle(strongStyle)
+                .foregroundStyle(.white)
             }
         } header: {
             Text(Self.L("Cheats", "金手指"))
@@ -180,6 +157,17 @@ struct CheatsSection: View {
                 Text(Self.L("Atmosphère format. The addresses belong to the version this app carries (\(version)).",
                           "Atmosphère 格式。地址属于本 App 携带的版本（\(version)）。"))
             }.font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.9))
+        }
+        .onAppear {
+            loadArmed()                          // a run died with these on: they are off from now, and why is on screen
+            guessedCode = Self.codeSet(text, tid: tid)     // its own estimate first: it needs no run, and last-run.txt may not exist yet
+            loadLastRun()                        // what the host made of the last run; the measured column overrides the estimate
+            pruneCode()
+            Self.applySaved(dir: dirURL)         // puts the saved text and switches in place, for a launch that goes straight to Play
+        }
+        .sheet(isPresented: $editorOpen) {
+            CheatEditor(initial: text) { commitText($0) }
+        }
     }
 
     // MARK: - state changes
@@ -503,5 +491,3 @@ private struct CheatEditor: View {
         .onAppear { focused = true }   // the reason the page was opened: type or paste straight away
     }
 }
-
-

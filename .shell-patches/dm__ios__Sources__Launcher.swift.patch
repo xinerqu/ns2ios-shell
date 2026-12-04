@@ -1,28 +1,47 @@
 diff --git a/dm/ios/Sources/Launcher.swift b/dm/ios/Sources/Launcher.swift
 --- a/dm/ios/Sources/Launcher.swift
 +++ b/dm/ios/Sources/Launcher.swift
-@@ -199,16 +199,10 @@
+@@ -56,6 +56,7 @@
+     let play: () -> Void
+     @State private var memory = os_proc_available_memory()
+     @State private var inAdvanced = false
++    @State private var showingCheats = false
+     @State private var checking = false
+     @State private var check = 0   // which Play the running check is for: one the player went on from without it is dropped
+     @State private var report: SaveSyncReport?
+@@ -199,6 +200,17 @@
                          if PrewarmUpload.available { PrewarmUploadRow() }
                      }
                  }
--                Box(inset: false) {
--                    AdvancedNavRow(changed: advancedChangedCount, open: openAdvanced)
--                }
--                Box {
--                    HStack(spacing: 12) {
--                        RowLabel(icon: "memorychip") { Text("Memory available") }
--                        Spacer(minLength: 8)
--                        Text(ByteCountFormatter.string(fromByteCount: Int64(memory), countStyle: .memory))
--                            .monospacedDigit().foregroundStyle(.secondary)
--                    }
-+                // This fork's cheat panel: the launcher's own page keeps it, as it always had it. Upstream replaced this List
-+                // with a scroll of Boxes, and a Section draws nothing there, so CheatsSection(plain: true) gives the rows
-+                // without one.
-+                Box { CheatsSection(plain: true) }
++                // This fork's cheat panel. Upstream's page is a scroll of Boxes now, where a Section (what CheatsSection is, for
++                // the library page's List) draws nothing: a row opens it in its own list instead, as the library page does.
++                Box {
++                    Button { showingCheats = true } label: {
++                        HStack(spacing: 12) {
++                            RowLabel(icon: "wand.and.stars") { Text(CheatsSection.L("Cheat codes", "金手指")) }
++                            Spacer(minLength: 8)
++                            Image(systemName: "chevron.right").foregroundStyle(.secondary)
++                        }
++                    }
++                }
+                 Box(inset: false) {
+                     AdvancedNavRow(changed: advancedChangedCount, open: openAdvanced)
                  }
-             }
+@@ -214,6 +226,13 @@
              .padding(.horizontal, 16).padding(.vertical, 16)
-@@ -307,6 +301,17 @@
+         }
+         .scrollBounceBehavior(.basedOnSize)
++        .sheet(isPresented: $showingCheats) {
++            NavigationStack {
++                List { CheatsSection() }
++                    .navigationTitle(CheatsSection.L("Cheat codes", "金手指"))
++                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showingCheats = false } } }
++            }
++        }
+     }
+ 
+     private var advancedPage: some View {
+@@ -307,6 +326,17 @@
      }
  }
  
@@ -40,7 +59,7 @@ diff --git a/dm/ios/Sources/Launcher.swift b/dm/ios/Sources/Launcher.swift
  // Shows the launcher over the root view controller and calls done once the settings are in the environment; false (done is not called) when there is no launcher
  @_cdecl("dm_show_launcher")
  public func dmShowLauncher(_ viewController: UnsafeMutableRawPointer, _ done: @convention(c) () -> Void) -> Bool {
-@@ -314,7 +319,7 @@
+@@ -314,7 +344,7 @@
      let dir = getenv("DM_APP_DM").map { URL(fileURLWithPath: String(cString: $0)) } ?? Bundle.main.resourceURL?.appendingPathComponent("dm")
      guard let url = dir?.appendingPathComponent("launcher.json"), let data = try? Data(contentsOf: url) else { return false }
      guard let file = try? JSONDecoder().decode(SettingsFile.self, from: data), !file.settings.isEmpty else { fputs("[RED] launcher: dm/launcher.json cannot be read; starting the game\n", stderr); return false }
@@ -49,7 +68,7 @@ diff --git a/dm/ios/Sources/Launcher.swift b/dm/ios/Sources/Launcher.swift
      gameMenuModel = model   // the in-game menu shows and saves the same choices (GameMenu.swift)
      if ProcessInfo.processInfo.environment["DM_LAUNCHER"] == "0" { fputs("launcher: off (DM_LAUNCHER=0)\n", stderr); model.apply(persist: false); return false }
      let parent = Unmanaged<UIViewController>.fromOpaque(viewController).takeUnretainedValue()
-@@ -322,8 +327,9 @@
+@@ -322,8 +352,9 @@
      let view = LauncherView(m: model) {
          guard let h = host else { return }
          model.apply()
