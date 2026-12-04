@@ -1637,6 +1637,7 @@ static _Thread_local int t_valve_refused;   // this thread's last big_new found 
 static int res_valve_ok(uint64_t n);   // the residency valve, defined beside pool_buf
 static int g_bidx[BIG_MAX], g_bidx_ok;   // g_big's indices by lo, for big_of: every pool over BIG_MIN is in here now, and a lookup must not walk them
 static int big_cmp(const void *x, const void *y) { uintptr_t a = g_big[*(const int *)x].lo, b = g_big[*(const int *)y].lo; return a < b ? -1 : a > b; }
+static int big_of(uint64_t addr);   // defined below (the pool table's binary search)
 static int pool_res_note(id<MTLBuffer> buf, char *out, size_t n) {
     if (!buf || !out || !n) return 0;
     out[0] = 0;
