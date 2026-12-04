@@ -1,0 +1,8 @@
+dm_account_add_user
+dm_account_custom_nickname
+dm_account_nick_valid
+dm_account_nickname
+dm_account_parse_user_env
+dm_account_save_dir
+dm_account_set_nickname
+dm_account_users_reload

@@ -89,7 +89,12 @@ xcodebuild -project DmIOS.xcodeproj -scheme "$DM_SCHEME_NAME" -configuration Rel
   TARGETED_DEVICE_FAMILY='1,2' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= \
   DM_COPY_GAME_RESOURCES=NO DM_XCODE_OUTPUT_ROOT="$DD" SYMROOT="$DD/Build/Products" OBJROOT="$DD/Build/Intermediates.noindex" \
   build > "$O/build.log" 2>&1 \
-  || { grep -E 'error:' "$O/build.log" | head -20; die "xcodebuild, log $O/build.log"; }
+  || { grep -E 'error:' "$O/build.log" | head -20
+       # A link failure's reason is not an "error:" line: it is the symbol list under "Undefined symbols for architecture",
+       # which the grep above never showed (2026-12-05: the shell job only said "linker command failed").
+       grep -E -A20 'Undefined symbols for architecture' "$O/build.log" | head -60
+       grep -E '^(ld|clang): ' "$O/build.log" | head -20
+       die "xcodebuild, log $O/build.log"; }
 APP=$DD/Build/Products/Release-iphoneos/DmIOS.app; [ -d "$APP" ] || APP=$(grep -o '/[^ ]*/Release-iphoneos/DmIOS\.app' "$O/build.log" | tail -1)
 [ -n "$APP" ] && [ -d "$APP" ] || die "no built app"
 cp -R "$APP" "$A" || die "copy the app"; A=$O/app
