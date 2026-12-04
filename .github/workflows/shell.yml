@@ -304,6 +304,14 @@ jobs:
           if [ "$source" = upstream ]; then
             echo "::group::fetch upstream"
             git clone --depth 1 https://github.com/seedds/nxnative.git up
+            # Build the PINNED base, not upstream's head (2026-12-05): upstream commits every few minutes, and a shell built
+            # from a commit newer than the one this fork was merged to ships code nobody has read -- the fork's patches are
+            # unified diffs against .shell-base.txt, and check_tree below declares this tree's differences from that same
+            # commit. A newer upstream is reported by "Anything new upstream" and waits for the next base move.
+            BASE=$(cut -c1-40 fork/.shell-base.txt 2>/dev/null || true)
+            if [ -n "$BASE" ] && [ "$BASE" != "$(git -C up rev-parse HEAD)" ]; then
+              git -C up fetch --depth 1 origin "$BASE" && git -C up checkout -q FETCH_HEAD
+            fi
             UP=$(git -C up rev-parse HEAD)
             echo "upstream commit $UP"
             # Before anything is copied onto it: every difference this fork has from upstream must be declared in
