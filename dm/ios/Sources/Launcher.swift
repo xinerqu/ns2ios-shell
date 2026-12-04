@@ -203,7 +203,6 @@ private struct LauncherView: View {
                 // with a scroll of Boxes, and a Section draws nothing there, so CheatsSection(plain: true) gives the rows
                 // without one.
                 Box { CheatsSection(plain: true) }
-                }
             }
             .padding(.horizontal, 16).padding(.vertical, 16)
         }

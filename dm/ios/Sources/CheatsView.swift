@@ -101,62 +101,17 @@ struct CheatsSection: View {
     private var visibleNames: [String] { names.filter { !isCode($0) } }
     private var hiddenCode: [String] { names.filter { isCode($0) } }
 
+    /// true: the rows without the List section around them. The launcher's page is a scroll of solid Boxes now (upstream
+    /// replaced its List on 2026-12-05), and a Section draws nothing there; the colours follow the container too, because
+    /// the library page still draws over the game picture (white) and a Box is a solid surface (system colours).
+    var plain: Bool = false
+
+    private var strongStyle: AnyShapeStyle { plain ? AnyShapeStyle(.primary) : AnyShapeStyle(.white) }
+    private var noteStyle: AnyShapeStyle { plain ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.white.opacity(0.85)) }
+
     var body: some View {
-        Section {
-            if !crashed.isEmpty {
-                Text(Self.L("The last run crashed with these on, so they are off now: \(crashed.joined(separator: ", ")). Switch one back on only if you want to try it again.",
-                             "上次开着这些时崩溃了，已自动关闭：\(crashed.joined(separator: "、"))。想再试请手动打开。"))
-                    .font(.footnote).foregroundStyle(.orange)
-            }
-            if names.isEmpty {
-                Text(Self.L("Paste the codes below, then switch on the entries you want.", "把金手指文本粘贴到下面，然后打开你要的条目。"))
-                    .font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.85))
-            }
-            ForEach(visibleNames, id: \.self) { name in
-                VStack(alignment: .leading, spacing: 2) {
-                    Toggle(name, isOn: Binding(get: { selected.contains(name) }, set: { setOn(name, $0) }))
-                        .font(.body.weight(.semibold)).foregroundStyle(.white)
-                    if lastRun[name]?.measured == "data" {
-                        Text(Self.L("Changes values — safe", "改数值 —— 安全")).font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.85))
-                    }
-                    if let st = lastRun[name], st.state == "dead" || st.state == "unsupported" {
-                        Text(st.state == "dead" ? Self.L("Turned off on the last run: ", "上次被关闭：") + Self.reason(st.why) : Self.L("Not supported: ", "不支持：") + Self.reason(st.why))
-                            .font(.footnote).foregroundStyle(.orange)
-                    }
-                }
-            }
-            if !hiddenCode.isEmpty {
-                Text(Self.L("\(hiddenCode.count) entries that patch instructions are hidden: iOS does not allow writing a game's code pages (the CPU enforces W^X on executable memory), so applying one freezes the game instead of changing it. Only value codes are listed here.",
-                             "\(hiddenCode.count) 条「改代码」的条目已屏蔽：iOS 不允许写入游戏的代码页（CPU 对可执行内存有 W^X 保护），写进去只会让游戏卡死而不是生效。这里只列改数值的条目。"))
-                    .font(.footnote).foregroundStyle(.orange)
-            }
-            Button {
-                editorOpen = true
-            } label: {
-                HStack(spacing: 6) {
-                    Text(names.isEmpty ? Self.L("Paste cheat codes", "粘贴金手指") : Self.L("Cheat codes (\(names.count) entries)", "金手指（\(names.count) 条）"))
-                        .font(.body.weight(.semibold))
-                    Spacer()
-                    Image(systemName: "square.and.pencil")
-                }
-                .foregroundStyle(.white)
-            }
-        } header: {
-            Text(Self.L("Cheats", "金手指"))
-        } footer: {
-            VStack(alignment: .leading, spacing: 4) {
-                if let d = declared, !lastBuild.isEmpty, d != lastBuild {
-                    Text(Self.L("These codes are for build \(d), this app has \(lastBuild). Addresses from another version can crash the game: paste the codes for this version.",
-                                "这份金手指是给 \(d) 写的，本机是 \(lastBuild)。别的版本的地址可能导致崩溃，请粘贴对应版本的金手指。"))
-                        .foregroundStyle(.orange)
-                }
-                if !offLastRun.isEmpty {
-                    Text(Self.L("Last run: \(offLastRun.count) of \(names.count) entries were turned off (the reason is under each one). Codes that rewrite an instruction the iOS rewriter replaced cannot work here; codes that change values do.",
-                             "上次运行：\(names.count) 条里有 \(offLastRun.count) 条被关闭（原因写在各自下面）。改写器改过的地方改不了；改数值的条目可以正常工作。"))
-                }
-                Text(Self.L("Atmosphère format. The addresses belong to the version this app carries (\(version)).",
-                          "Atmosphère 格式。地址属于本 App 携带的版本（\(version)）。"))
-            }.font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.9))
+        Group {
+            if plain { content } else { Section { content } }
         }
         .onAppear {
             loadArmed()                          // a run died with these on: they are off from now, and why is on screen
@@ -491,3 +446,61 @@ private struct CheatEditor: View {
         .onAppear { focused = true }   // the reason the page was opened: type or paste straight away
     }
 }
+
+
+    @ViewBuilder private var content: some View {
+            if !crashed.isEmpty {
+                Text(Self.L("The last run crashed with these on, so they are off now: \(crashed.joined(separator: ", ")). Switch one back on only if you want to try it again.",
+                             "上次开着这些时崩溃了，已自动关闭：\(crashed.joined(separator: "、"))。想再试请手动打开。"))
+                    .font(.footnote).foregroundStyle(.orange)
+            }
+            if names.isEmpty {
+                Text(Self.L("Paste the codes below, then switch on the entries you want.", "把金手指文本粘贴到下面，然后打开你要的条目。"))
+                    .font(.footnote.weight(.medium)).foregroundStyle(noteStyle)
+            }
+            ForEach(visibleNames, id: \.self) { name in
+                VStack(alignment: .leading, spacing: 2) {
+                    Toggle(name, isOn: Binding(get: { selected.contains(name) }, set: { setOn(name, $0) }))
+                        .font(.body.weight(.semibold)).foregroundStyle(strongStyle)
+                    if lastRun[name]?.measured == "data" {
+                        Text(Self.L("Changes values — safe", "改数值 —— 安全")).font(.footnote.weight(.medium)).foregroundStyle(noteStyle)
+                    }
+                    if let st = lastRun[name], st.state == "dead" || st.state == "unsupported" {
+                        Text(st.state == "dead" ? Self.L("Turned off on the last run: ", "上次被关闭：") + Self.reason(st.why) : Self.L("Not supported: ", "不支持：") + Self.reason(st.why))
+                            .font(.footnote).foregroundStyle(.orange)
+                    }
+                }
+            }
+            if !hiddenCode.isEmpty {
+                Text(Self.L("\(hiddenCode.count) entries that patch instructions are hidden: iOS does not allow writing a game's code pages (the CPU enforces W^X on executable memory), so applying one freezes the game instead of changing it. Only value codes are listed here.",
+                             "\(hiddenCode.count) 条「改代码」的条目已屏蔽：iOS 不允许写入游戏的代码页（CPU 对可执行内存有 W^X 保护），写进去只会让游戏卡死而不是生效。这里只列改数值的条目。"))
+                    .font(.footnote).foregroundStyle(.orange)
+            }
+            Button {
+                editorOpen = true
+            } label: {
+                HStack(spacing: 6) {
+                    Text(names.isEmpty ? Self.L("Paste cheat codes", "粘贴金手指") : Self.L("Cheat codes (\(names.count) entries)", "金手指（\(names.count) 条）"))
+                        .font(.body.weight(.semibold))
+                    Spacer()
+                    Image(systemName: "square.and.pencil")
+                }
+                .foregroundStyle(strongStyle)
+            }
+        } header: {
+            Text(Self.L("Cheats", "金手指"))
+        } footer: {
+            VStack(alignment: .leading, spacing: 4) {
+                if let d = declared, !lastBuild.isEmpty, d != lastBuild {
+                    Text(Self.L("These codes are for build \(d), this app has \(lastBuild). Addresses from another version can crash the game: paste the codes for this version.",
+                                "这份金手指是给 \(d) 写的，本机是 \(lastBuild)。别的版本的地址可能导致崩溃，请粘贴对应版本的金手指。"))
+                        .foregroundStyle(.orange)
+                }
+                if !offLastRun.isEmpty {
+                    Text(Self.L("Last run: \(offLastRun.count) of \(names.count) entries were turned off (the reason is under each one). Codes that rewrite an instruction the iOS rewriter replaced cannot work here; codes that change values do.",
+                             "上次运行：\(names.count) 条里有 \(offLastRun.count) 条被关闭（原因写在各自下面）。改写器改过的地方改不了；改数值的条目可以正常工作。"))
+                }
+                Text(Self.L("Atmosphère format. The addresses belong to the version this app carries (\(version)).",
+                          "Atmosphère 格式。地址属于本 App 携带的版本（\(version)）。"))
+            }.font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.9))
+    }
