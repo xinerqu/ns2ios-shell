@@ -446,7 +446,13 @@ def _shim(args, *a, **k):
         # recognise it; the sdk path only ever travels as an -isysroot argument.
         # 上游 dmsh_build 在 import 时用 check=True 取编译器路径：这里没有编译器，但必须答出一个值，否则整条链在起点就断。
         # 答成 xcrun 本身，MAC_RUN 的首个参数仍是 xcrun，下面的拦截才认得出来。
-        if c[0] == 'xcrun' and '-f' in c: return _done(args, enc('xcrun\n'))
+        if c[0] == 'xcrun' and '-f' in c:
+            # With the tools installed, name the real executable: upstream's ios_metal.py resolves metal/metallib
+            # this way and then runs it through subprocess.Popen, which this shim does not intercept -- answering
+            # 'xcrun' made Popen look for an xcrun that exists only as this wrapper and fail with WinError 2 (2026-12-05).
+            t = tools()
+            if t: return _done(args, enc((t['metallib'] if 'metallib' in c else t['metal']) + '\n'))
+            return _done(args, enc('xcrun\n'))
         if c[0] == 'xcrun' and '--show-sdk-path' in c: return _done(args, enc('/nometal_run/iPhoneOS.sdk\n'))
         if c[0] == 'xcrun' and '--show-sdk-version' in c: return _done(args, enc('26.0\n'))
         if c[0] == 'xcrun' and '--show-sdk-build-version' in c: return _done(args, enc('26A000\n'))
