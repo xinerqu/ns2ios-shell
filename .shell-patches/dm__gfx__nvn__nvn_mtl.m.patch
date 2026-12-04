@@ -108,12 +108,16 @@ diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
  typedef struct { uintptr_t lo, hi, a, b; const void *mem; int *chunk, full, has_chunks; uint32_t flags; } big_pool;   // chunk: stride → g_pools index + 1; full: the whole pool's entry + 1; has_chunks: 1 while any stride chunk exists; flags: NVN memory pool flags (diagnostic)
  static big_pool g_big[BIG_MAX]; static int g_nbig;
  static _Atomic unsigned g_big_chunked_n;   // number of entries in g_big with !full && has_chunks (guards pre-pass promotion checks)
-@@ -1572,25 +1633,16 @@
+@@ -1572,25 +1633,17 @@
  static void big_promote(const void *mem, const char *why);
  static int big_can_drain_now(void);
  static id<MTLBuffer> pool_buf(uintptr_t a, uintptr_t b);   // a pool's zero-copy buffer over [a, b), made over writable pages (below)
 -static int big_of(uint64_t addr) { for (int i = 0; i < g_nbig; i++) if (addr >= g_big[i].lo && addr < g_big[i].hi) return i; return -1; }
--static int big_by_mem(const void *mem) { for (int i = 0; i < g_nbig; i++) if (g_big[i].mem == mem) return i; return -1; }
++static _Thread_local int t_valve_refused;   // this thread's last big_new found the residency valve closed (defined with it, below): the lookup fails and the caller drops that command
++static int res_valve_ok(uint64_t n);   // the residency valve, defined beside pool_buf
++static int g_bidx[BIG_MAX], g_bidx_ok;   // g_big's indices by lo, for big_of: every pool over BIG_MIN is in here now, and a lookup must not walk them
++static int big_cmp(const void *x, const void *y) { uintptr_t a = g_big[*(const int *)x].lo, b = g_big[*(const int *)y].lo; return a < b ? -1 : a > b; }
+ static int big_by_mem(const void *mem) { for (int i = 0; i < g_nbig; i++) if (g_big[i].mem == mem) return i; return -1; }
 -static int pool_res_note(id<MTLBuffer> buf, char *out, size_t n) {
 -    if (!buf || !out || !n) return 0;
 -    out[0] = 0;
@@ -131,10 +135,6 @@ diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
 -    }
 -    pthread_mutex_unlock(&g_mu);
 -    return found;
-+static _Thread_local int t_valve_refused;   // this thread's last big_new found the residency valve closed (defined with it, below): the lookup fails and the caller drops that command
-+static int res_valve_ok(uint64_t n);   // the residency valve, defined beside pool_buf
-+static int g_bidx[BIG_MAX], g_bidx_ok;   // g_big's indices by lo, for big_of: every pool over BIG_MIN is in here now, and a lookup must not walk them
-+static int big_cmp(const void *x, const void *y) { uintptr_t a = g_big[*(const int *)x].lo, b = g_big[*(const int *)y].lo; return a < b ? -1 : a > b; }
 +static int big_of(uint64_t addr) {   // caller holds g_mu
 +    if (!g_bidx_ok) { for (int i = 0; i < g_nbig; i++) g_bidx[i] = i; qsort(g_bidx, (size_t)g_nbig, sizeof g_bidx[0], big_cmp); g_bidx_ok = 1; }
 +    int lo = 0, hi = g_nbig - 1, hit = -1;
@@ -144,7 +144,7 @@ diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
  }
  // Ordinary pools prepare their zero-copy buffer outside g_mu. Sparse runs publish the range
  // first and make the buffer on demand, since the next map can replace it before a GPU lookup.
-@@ -1627,6 +1679,7 @@
+@@ -1627,6 +1680,7 @@
  }
  static void pool_res(int i) {
      pool_ent *p = &g_pools[i];
@@ -152,7 +152,7 @@ diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
      if (p->res) return;
      pool_materialize(p);
      res_add(p->buf); res_commit(); p->res = 1; g_pool_res_n++;
-@@ -1640,9 +1693,9 @@
+@@ -1640,9 +1694,9 @@
  }
  static void pool_new_put(pool_new *n) {   // caller holds g_mu
      if (!n->buf && n->size >= BIG_MIN && pool_chunks() && g_nbig < BIG_MAX) {
@@ -164,7 +164,7 @@ diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
          static int nl; if (nl++ < 8) MLOG("memory pool %p+%llu MB: in chunks, wired as far as lookups reach", n->mem, (unsigned long long)(n->size >> 20));
          return;
      }
-@@ -1664,7 +1717,7 @@
+@@ -1664,7 +1718,7 @@
  static void big_moved(int i) {   // caller holds g_mu: entry i has a new index
      const pool_ent *e = &g_pools[i];
      for (int k = 0; k < g_nbig; k++) { big_pool *b = &g_big[k]; if (b->mem != e->key) continue;
@@ -173,7 +173,7 @@ diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
          return; }
  }
  // Replaced pool-run ranges (mtl_pool_replace): sparse buffer-backed textures (tex_buffer / tex_linear) over the untouched part of a merged or split run must re-resolve onto the new
-@@ -1774,6 +1827,11 @@
+@@ -1774,6 +1828,11 @@
      qsort(g_pidx, (size_t)g_npool, sizeof *g_pidx, pidx_cmp); g_pidx_ok = 1;
  }
  static int big_new(big_pool *b, uintptr_t lo, uintptr_t hi, uintptr_t end, int reach) {   // caller holds g_mu: a new entry for [lo, end) of the pool, looked up for addresses in [lo, hi)
@@ -185,7 +185,7 @@ diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
      id<MTLBuffer> buf = pool_buf(lo, end);
      if (!buf) { MLOG("[RED] memory pool %p: the zero-copy buffer over %#lx..%#lx was refused", b->mem, (unsigned long)lo, (unsigned long)end); return -1; }
      if (g_npool == g_cap) { g_cap = g_cap ? g_cap * 2 : 64; g_pools = realloc_or_die(g_pools, g_cap * sizeof *g_pools, "the memory pool table"); }
-@@ -1782,6 +1840,26 @@
+@@ -1782,6 +1841,26 @@
      [g_keep addObject:buf];
      return g_npool - 1;
  }
@@ -212,7 +212,7 @@ diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
  static void big_take_chunks_locked(big_pool *b, NSMutableArray<id<MTLBuffer>> *gone) {   // caller holds g_mu: removes every non-whole chunk entry of b from g_pools and g_keep
      for (int i = 0; i < g_npool; i++) {
          if (g_pools[i].key != b->mem || g_pools[i].reach == REACH_WHOLE) continue;
-@@ -1799,12 +1877,15 @@
+@@ -1799,12 +1878,15 @@
          if (i < g_npool) big_moved(i);
          i--;
      }
@@ -232,7 +232,7 @@ diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
      int n = big_new(b, b->a, b->b, b->b, REACH_WHOLE);
      if (n < 0) return -1;
      b->full = n + 1;
-@@ -1823,22 +1904,45 @@
+@@ -1823,22 +1905,45 @@
  // The entry of a large pool for [addr, addr + len): the chunk of its stride, made or lengthened to reach as far as asked, or the whole pool for MTL_LEN_UNKNOWN; -1 past the pool's end.
  // When promote_mem is non-NULL and draining is safe right now, signals -2 with *promote_mem = b->mem so the caller can drain and free prior chunks before allocating the whole-pool buffer.
  static int big_lookup(big_pool *b, uint64_t addr, uint64_t len, const char *why, const void **promote_mem) {
@@ -288,7 +288,7 @@ diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
          id<MTLBuffer> old_buf = g_pools[i].buf;
          [g_keep removeObject:old_buf]; if (g_pools[i].res) g_pool_res_n--;
          if (old_buf) {
-@@ -1878,7 +1982,7 @@
+@@ -1878,7 +1983,7 @@
  // asked about every texture's storage and made a chunk of 80 MB and more for each stride (then 64 MB past the address), or lengthened its chunk to that, 77 of them, 6.7 GB counted
  // by Metal, in Ocarina of Time's first area load. Caller holds g_mu
  static int pool_peek(uint64_t addr) {
@@ -297,7 +297,7 @@ diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
      return pool_held(addr, 1);
  }
  // Bytes of [lo, hi) covered by resident (wired) pool buffers; creates no chunks. Caller holds g_mu.
-@@ -1922,6 +2026,7 @@
+@@ -1922,6 +2027,7 @@
      return ok;
  }
  static int mtl_lookup_why(uint64_t addr, uint64_t len, const char *why, void **buf, uint64_t *off, uint64_t *gpu, uint64_t *blen) {
@@ -305,7 +305,7 @@ diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
      const pc_ent *c = pc_get(addr, len);
      if (c) { *buf = (__bridge void *)c->buf; *off = addr - c->base; if (gpu) *gpu = c->gpu + *off; if (blen) *blen = c->blen; return 1; }
      for (int pass = 0; pass < 2; pass++) {
-@@ -2958,9 +3063,13 @@
+@@ -2958,9 +3064,13 @@
      int forward = replay && enc_open() && draw_copy_defer(src, dst, n);
      uint64_t gen = forward ? pool_gen_cur() : 0;
      void *sb, *db; uint64_t so, dof;
@@ -322,7 +322,7 @@ diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
      }
      if (src != dst && src < dst + n && dst < src + n) { static int once;   // Metal leaves an overlapping copy undefined; seen only in Cuphead while its pool allocator gave out overlapping blocks (hle_nvn.c zcull_size)
          if (!once++) MLOG("[RED] buffer copy with overlapping source and destination (src %#llx dst %#llx, %llu bytes): the result is undefined", (unsigned long long)src, (unsigned long long)dst, (unsigned long long)n); }
-@@ -3620,7 +3729,11 @@
+@@ -3620,7 +3730,11 @@
      post_shadow_wb(dst, n);
      int pi = pend_add(dst, n, 1);
      void *db; uint64_t dof;
@@ -335,11 +335,10 @@ diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
      int defer = (enc_open() || (ubd_lazy() && !g_blit)) && g_nubd < UBD_MAX && ubd_on();
      size_t need = (n + 255u) & ~(size_t)255u;   // 256-aligned slots: a deferred update is read in place by draws as a uniform buffer
      if (!g_ubs_buf || g_ubs_off + need > g_ubs_size) {
-@@ -3647,6 +3760,12 @@
+@@ -3647,6 +3761,11 @@
      rc_write(dst,n,&value,4);
      post_shadow_wb(dst, n);
      pend_add(dst, n, 3); g_mdx_epoch++;
-+    void *db; uint64_t dof;
 +    if (!mtl_addr(dst, n, &db, &dof)) {   // the residency valve closed: the pattern is in guest memory already (rc_write above), only this fill is dropped
 +        if (!t_valve_refused) MDIE("buffer fill address is in no memory pool dst=%#llx n=%#llx", (unsigned long long)dst, (unsigned long long)n);
 +        { static int once; if (!once++) MLOG("[RED] buffer fill dropped at %#llx (%llu bytes): the residency valve refused the window", (unsigned long long)dst, (unsigned long long)n); }
@@ -462,7 +461,7 @@ diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
 +            atomic_store(&g_used_n, 0); borrow_b = atomic_exchange(&g_up_src_b, 0);
 +            for (int j = 0; j < g_nbig; j++) {   // a large pool's chunks are entries of their own (big_new), keyed by the pool's memory
 +                for (int i = 0; i < g_npool; i++) if (g_pools[i].key == g_big[j].mem && g_pools[i].buf) { chunk_n++; chunk_b += g_pools[i].buf.length; }
-+                for (id<MTLBuffer> b in g_big[j].old) { old_n++; old_b += b.length; } }
++                old_n += atomic_load_explicit(&g_big_retire_n, memory_order_relaxed); }
 +            pthread_mutex_unlock(&g_mu);
 +        }
 +        MLOG("residency set by kind: textures %llu, %llu MB; heaps %llu, %llu MB; shared buffers %llu, %llu MB; private buffers %llu, %llu MB; pool buffers %d, %llu MB; large pools %d, chunks %llu, %llu MB, chunks a longer one replaced %llu, %llu MB",

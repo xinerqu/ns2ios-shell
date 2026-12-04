@@ -1637,6 +1637,7 @@ static _Thread_local int t_valve_refused;   // this thread's last big_new found 
 static int res_valve_ok(uint64_t n);   // the residency valve, defined beside pool_buf
 static int g_bidx[BIG_MAX], g_bidx_ok;   // g_big's indices by lo, for big_of: every pool over BIG_MIN is in here now, and a lookup must not walk them
 static int big_cmp(const void *x, const void *y) { uintptr_t a = g_big[*(const int *)x].lo, b = g_big[*(const int *)y].lo; return a < b ? -1 : a > b; }
+static int big_by_mem(const void *mem) { for (int i = 0; i < g_nbig; i++) if (g_big[i].mem == mem) return i; return -1; }
 static int big_of(uint64_t addr) {   // caller holds g_mu
     if (!g_bidx_ok) { for (int i = 0; i < g_nbig; i++) g_bidx[i] = i; qsort(g_bidx, (size_t)g_nbig, sizeof g_bidx[0], big_cmp); g_bidx_ok = 1; }
     int lo = 0, hi = g_nbig - 1, hit = -1;
@@ -3760,7 +3761,6 @@ static void sub_fill_buffer(uint64_t dst, uint64_t n, uint32_t value, void *db, 
     rc_write(dst,n,&value,4);
     post_shadow_wb(dst, n);
     pend_add(dst, n, 3); g_mdx_epoch++;
-    void *db; uint64_t dof;
     if (!mtl_addr(dst, n, &db, &dof)) {   // the residency valve closed: the pattern is in guest memory already (rc_write above), only this fill is dropped
         if (!t_valve_refused) MDIE("buffer fill address is in no memory pool dst=%#llx n=%#llx", (unsigned long long)dst, (unsigned long long)n);
         { static int once; if (!once++) MLOG("[RED] buffer fill dropped at %#llx (%llu bytes): the residency valve refused the window", (unsigned long long)dst, (unsigned long long)n); }
@@ -8300,7 +8300,7 @@ void mtl_mem_stat(unsigned long long frame, unsigned long long rss_mb) {
             atomic_store(&g_used_n, 0); borrow_b = atomic_exchange(&g_up_src_b, 0);
             for (int j = 0; j < g_nbig; j++) {   // a large pool's chunks are entries of their own (big_new), keyed by the pool's memory
                 for (int i = 0; i < g_npool; i++) if (g_pools[i].key == g_big[j].mem && g_pools[i].buf) { chunk_n++; chunk_b += g_pools[i].buf.length; }
-                for (id<MTLBuffer> b in g_big[j].old) { old_n++; old_b += b.length; } }
+                old_n += atomic_load_explicit(&g_big_retire_n, memory_order_relaxed); }
             pthread_mutex_unlock(&g_mu);
         }
         MLOG("residency set by kind: textures %llu, %llu MB; heaps %llu, %llu MB; shared buffers %llu, %llu MB; private buffers %llu, %llu MB; pool buffers %d, %llu MB; large pools %d, chunks %llu, %llu MB, chunks a longer one replaced %llu, %llu MB",
