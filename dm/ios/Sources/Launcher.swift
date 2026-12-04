@@ -199,10 +199,20 @@ private struct LauncherView: View {
                         if PrewarmUpload.available { PrewarmUploadRow() }
                     }
                 }
-                // This fork's cheat panel: the launcher's own page keeps it, as it always had it. Upstream replaced this List
-                // with a scroll of Boxes, and a Section draws nothing there, so CheatsSection(plain: true) gives the rows
-                // without one.
+                // This fork's cheat panel: the launcher's own page keeps it, as it always had it. Upstream replaced the List
+                // with a scroll of Boxes and a Section draws nothing there, so CheatsSection(plain: true) gives the rows alone.
                 Box { CheatsSection(plain: true) }
+                Box(inset: false) {
+                    AdvancedNavRow(changed: advancedChangedCount, open: openAdvanced)
+                }
+                Box {
+                    HStack(spacing: 12) {
+                        RowLabel(icon: "memorychip") { Text("Memory available") }
+                        Spacer(minLength: 8)
+                        Text(ByteCountFormatter.string(fromByteCount: Int64(memory), countStyle: .memory))
+                            .monospacedDigit().foregroundStyle(.secondary)
+                    }
+                }
             }
             .padding(.horizontal, 16).padding(.vertical, 16)
         }

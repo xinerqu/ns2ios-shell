@@ -1918,6 +1918,8 @@ static int big_lookup(big_pool *b, uint64_t addr, uint64_t len, const char *why,
         win = pool_win();
     }
     uint64_t span = win ? win : (len ? len : 1);
+    if (!win) win = pool_win();   // the reuse window below, for a known length too
+
     if (!win && (span > UINT64_MAX - addr || addr + span > b->hi)) return -1;
     if (b->full) return b->full - 1;
     uintptr_t k = (addr - b->a) >> BIG_IDX, lo = b->a + (k << BIG_IDX);
