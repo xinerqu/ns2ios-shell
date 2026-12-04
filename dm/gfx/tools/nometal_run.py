@@ -26,6 +26,7 @@
 import glob, os, re, runpy, shutil, struct, subprocess, sys, tempfile, threading, time
 
 _real = subprocess.run
+_RealPopen = subprocess.Popen   # kept before the shim replaces it: subprocess.run itself calls Popen
 
 
 def _scratch():
@@ -585,18 +586,45 @@ class _ShimPopen:
     what spawn_run uses: context manager, communicate, returncode, kill, wait."""
 
     def __init__(self, args, **kwargs):
-        self._r = _shim(list(args) if isinstance(args, (list, tuple)) else args, **kwargs)
         self.args = args
+        self._r = None
+        self._real_proc = None
+        c = list(args) if isinstance(args, (list, tuple)) else [args]
+        first = os.path.basename(str(c[0])).lower() if c else ''
+        # Only the Metal tools go through the shim. Anything else must be a real process: subprocess.run() calls
+        # Popen itself, so answering that call with the shim recursed until the stack died (2026-12-05).
+        if first in ('xcrun', 'xcrun.exe', 'metallib', 'metallib.exe'):
+            self._r = _shim(c, **kwargs)
+        else:
+            self._real_proc = _RealPopen(args, **kwargs)
 
-    def __enter__(self): return self
-    def __exit__(self, *exc): return False
-    def communicate(self, input=None, timeout=None): return (self._r.stdout, self._r.stderr)
+    def __enter__(self):
+        if self._real_proc is not None: self._real_proc.__enter__()
+        return self
+
+    def __exit__(self, *exc):
+        if self._real_proc is not None: return self._real_proc.__exit__(*exc)
+        return False
+
+    def communicate(self, input=None, timeout=None):
+        if self._real_proc is not None: return self._real_proc.communicate(input=input, timeout=timeout)
+        return (self._r.stdout, self._r.stderr)
+
     @property
-    def returncode(self): return self._r.returncode
-    def poll(self): return self._r.returncode
-    def kill(self): pass
-    def terminate(self): pass
-    def wait(self, timeout=None): return self._r.returncode
+    def returncode(self):
+        return self._real_proc.returncode if self._real_proc is not None else self._r.returncode
+
+    def poll(self):
+        return self._real_proc.poll() if self._real_proc is not None else self._r.returncode
+
+    def kill(self):
+        if self._real_proc is not None: self._real_proc.kill()
+
+    def terminate(self):
+        if self._real_proc is not None: self._real_proc.terminate()
+
+    def wait(self, timeout=None):
+        return self._real_proc.wait(timeout=timeout) if self._real_proc is not None else self._r.returncode
 
 if __name__ == '__main__':
     # ASCII only, like every line below that this process prints: nxn_pack.step_translate captures this output with
