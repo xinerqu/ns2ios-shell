@@ -2330,8 +2330,10 @@ def step_translate(pkg, work, xlate, iosout, tid, force=False, identity=None, la
             # DMSH_TARGETS=ios: the iPhone libraries only. Upstream defaults to building mac + ios whenever IOSOUT is set;
             # the mac ones land in the cache folder and never reach a package (we ship an iPhone shell only), and upstream's own
             # comment calls that about half of the Metal work. Measured on Tears of the Kingdom: 17 034 ios vs 17 049 mac entries.
-            env={'IOSOUT': iosout, 'XLATE': xlate, 'WORK': work, 'J': str(XLATE_JOBS), 'DMSH_TARGETS': 'ios',
-                 'DM_GAME': tid, 'PYTHON_GIL': '0'},
+            # dict(os.environ, ...): the child needs PATH (upstream's chain now spawns xcrun/metal by name, and the smoke
+            # pack on Windows died with WinError 2 because this was a bare dict) as well as SYSTEMROOT.
+            env=dict(os.environ, IOSOUT=iosout, XLATE=xlate, WORK=work, J=str(XLATE_JOBS), DMSH_TARGETS='ios',
+                 DM_GAME=tid, PYTHON_GIL='0'),
             log=work / 'logs' / 'shaders.log', what='translating shaders to Metal source')
         built = iosout / ('b-' + cur + '.img') if cur else None
         if key and built is not None and built.is_file():
