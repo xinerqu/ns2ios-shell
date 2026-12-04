@@ -1099,7 +1099,7 @@ private struct GameDetail: View {
                                 }
                                 .padding(.top, 10).padding(.bottom, 2)
                                 ForEach(rows) { row in
-                                    SettingRow(s: row, m: m).padding(.vertical, 2)
+                                    SettingLine(row, m).equatable().padding(.vertical, 2)
                                     Divider().overlay(Color.white.opacity(0.12))
                                 }
                             }
