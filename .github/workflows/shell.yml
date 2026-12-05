@@ -334,6 +334,11 @@ jobs:
             while IFS= read -r line; do
               p="${line#+}"; p="${p%%#*}"
               p="$(echo "$p" | tr -d '[:space:]')"
+              # Drop a trailing slash before cp looks at it. BSD cp -- the runner is macOS -- copies a directory's
+              # CONTENTS into the destination when the source ends in "/", where GNU cp copies the directory itself;
+              # with the slash left on, "+ dm/tools/gamedec/" landed as dm/tools/*.cs and "+ .../src/ARMeilleure/" as
+              # src/*.cs, and the sync step copied that flattened mess into the fork and committed it (2026-12-05).
+              p="${p%/}"
               [ -n "$p" ] || continue
               mkdir -p "up/$(dirname "$p")"
               if [ -d "fork/$p" ]; then cp -a "fork/$p" "up/$(dirname "$p")/"; else cp -a "fork/$p" "up/$p"; fi \
