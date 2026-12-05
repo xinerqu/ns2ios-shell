@@ -17,7 +17,7 @@ macOS 皆可，不需要 Xcode。
 
 ## 快速开始（Windows）
 
-**只下载一个文件：`ns2ios-packer.exe`** —— 最新 release 的第 5 个资产。这就是全部工具。壳、五个可执行文件、打包器
+**只下载一个文件：`ns2ios-packer.exe`** —— 最新 release 的第 5 个资产。这就是全部工具。壳、六个可执行文件、打包器
 源码，全部由它从**同一个 release** 里取，所以这三样永远不会版本对不上。
 
 机器上仍然需要：**Python 3.9 或更高**（打包器是 Python 写的，exe 只是它的窗口）、你自己的游戏文件、`prod.keys`。
@@ -29,7 +29,7 @@ macOS 皆可，不需要 Xcode。
 | 步骤 | 做什么 |
 |---|---|
 | **1** | 双击 `ns2ios-packer.exe`。窗口一打开，它就去查最新 release。 |
-| **2** | 点「**检查更新并下载**」。壳 zip、五个工具、打包器源码落到 `ns2ios-packer-data\versions\v0.0.00xx\`。 |
+| **2** | 点「**检查更新并下载**」。壳 zip、六个工具、打包器源码落到 `ns2ios-packer-data\versions\v0.0.00xx\`。 |
 | **3** | 「**Python**」那一行会自动找到你的解释器；找不到就点「浏览…」。然后点一次「**装依赖**」——只装进这个 Python。 |
 | **4** | 选游戏目录（放着 NSP/XCI 的那个）、`prod.keys`、一个**输出目录**。默认的「库模式」保持勾选。 |
 | **5** | 点「**开始打包**」。每一步和输出都在日志里。打完输出目录里是**两样东西**：`ns2ios\`（游戏数据，几个 GB）和 `ns2ios.ipa`（几十 MB）。 |
@@ -108,7 +108,7 @@ python scripts\nxn_pack.py ..\..\..\shell-<日期>-<提交>.zip D:\games\hades2 
 |---|---|
 | 打包器 | release 里的 `Source code (zip)`——**必须有 `dm/`**，见上面的说明 |
 | Python 3.9+ | `python -m pip install lz4 capstone fonttools backports.zstd pillow`。装给**运行打包器的那一个**解释器 |
-| 五个可执行文件 | 来自 `nxnative-windows-tools.zip`，用 `--tools` 指过去。打包器要调的外部程序全在里面，**包括 `zstd`**，不用自己再去找 |
+| 六个可执行文件 | 来自 `nxnative-windows-tools.zip`，用 `--tools` 指过去。打包器要调的外部程序全在里面，**包括 `zstd`**，不用自己再去找；其中 `gamedec.exe` 用来跑游戏自己的 Oodle 解码器（见「要用游戏自己的解码器的游戏」） |
 | `prod.keys` | 从你自己的主机导出。**永远不离开你的机器**：它只作为参数传给 `nx_extract`，不会写进任何日志 |
 
 不需要 .NET SDK、不需要 C++ 工具链、不需要 Mac。（想自己编工具也行：`dotnet publish dm/tools/nx_extract -r win-x64 --self-contained`，`dm/gfx/tools/dmsh_xlate` 同理；SPIRV-Cross 必须用 `vulkan-sdk-1.4.357.0` 这个 tag。）
@@ -208,27 +208,27 @@ Windows + 手机上完成，不需要 Mac** —— 只是多装一次包、多�
 
 这两类都算**支持的游戏**，只是麻烦一些。抓到的目录留着，以后重打同一款不用再抓；换了别的游戏才要重抓。
 
-### 现在打不了的游戏
+### 要用游戏自己的解码器的游戏
 
 下面这几款的着色器压在游戏自己的 Oodle / LZ5 压缩容器里，解压只能调**游戏自己的解码函数**，而那段代码是 Switch 的 arm64
-机器码 —— 只有 Apple Silicon（M 系列）的 Mac 能原生执行它。**当前版本的打包器还没有这条通路**，所以它们在 Windows、
-Linux、macOS 上都会失败。名单以 [docs/SUPPORTED.md](docs/SUPPORTED.md) 里标着「暂不支持」的行为准，下面的表只记了各自把
-着色器放在了哪儿：
+机器码。`gamedec.exe`（在 release 的 `nxnative-windows-tools.zip` 里，用 `--tools` 指过去）自己执行那段代码，所以 Oodle
+那几款在 Windows 上和 Mac 上一样能打：
 
-| 游戏 | Title ID | 着色器在哪种容器里 |
-|---|---|---|
-| Bayonetta 3 | `01004A4010FEA000` | PlatinumGames PKZ |
-| DRAGON QUEST XI S | `01006C300E9F0000` | 旧式 Unreal pak（LZ5） |
-| FINAL FANTASY RESONANCE | `0100606026F12000` | Unreal ShaderArchive |
-| OCTOPATH TRAVELER 0 | `01005270232F2000` | Unreal ShaderArchive |
-| Pokémon Legends: Z-A | `0100F43008C44000` | Trinity 包（Game Freak） |
+| 游戏 | Title ID | 着色器在哪种容器里 | Windows 能打 |
+|---|---|---|---|
+| Bayonetta 3 | `01004A4010FEA000` | PlatinumGames PKZ | 能 |
+| FINAL FANTASY RESONANCE | `0100606026F12000` | Unreal ShaderArchive | 能 |
+| OCTOPATH TRAVELER 0 | `01005270232F2000` | Unreal ShaderArchive | 能 |
+| Pokémon Legends: Z-A | `0100F43008C44000` | Trinity 包（Game Freak） | 能 |
+| DRAGON QUEST XI S | `01006C300E9F0000` | 旧式 Unreal pak（LZ5） | 还不能 |
 
-打包器在**解包完成、读到那几个文件头之后、改写模块之前**就停下并说明原因，**不会**产出一个装上去却画不出东西的半成品
-IPA。白跑的只有解包那一步，重试代价不大。这几款在支持列表里也标着对应标记。
+剩下 DQ11S：它链的是 LZ5 而不是 Oodle，`LZ5_decompress_safe` 每次要从游戏自己的 malloc 取 512 KB，而那个分配器要游戏
+SDK 启动之后才存在。Mac 宿主的办法是只在 `nninitStartup` 之后才服务 LZ5；一个不启动 SDK 的工具做不到，所以这款仍带着
+标记，打包器在**读到 title ID、还没解包**时就会停下来说清原因，**不会**产出装上去却画不出东西的半成品 IPA。
 
-> 上游（纯 Mac 路线）能出这几款，而且是**一次跑完**：它在打包流程里自动编译一个 Mac 宿主，用游戏自己的解码器把着色器解
-> 出来，不用先抓一遍、也不经过手机。区别在于它要求那台机器就是 Apple Silicon 的 Mac；而「要抓一次」那类反过来 —— 手机抓、
-> Windows 打，完全不需要 Mac。两件事。
+> 上游（纯 Mac 路线）是**一次跑完**：在打包流程里自动编译一个 Mac 宿主。`gamedec.exe` 是同一个思路，只是不需要 Mac ——
+> 它把游戏的 `ExeFS/main` 装进 ARMeilleure（Ryujinx 的 ARM64 翻译器），替拆着色器那一步调用解码函数。源码：
+> [dm/tools/gamedec](dm/tools/gamedec)。
 
 其余的游戏（含上面说的 LÖVE 和 Vulkan 类）都是**打一次直接玩**。
 

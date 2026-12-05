@@ -85,7 +85,7 @@
 #   Prefix the arguments with --json-paths to pass the RomFS, main and DLC path lists as JSON arrays, including paths that contain commas.
 #   Unity type trees need Unity's common string table, which is taken from the first main
 # Pair table: (vertex key, pixel key) of every BNSH variation (every Unity program); dmsh_build uses it to give vertex shaders the outputs their pixel shaders read but they do not write (see dmsh_build.py vs_pad)
-import base64, collections, concurrent.futures as cf, ctypes, functools, glob, hashlib, json, lzma, os, re, struct, subprocess, sys, time, zlib
+import base64, collections, concurrent.futures as cf, ctypes, functools, glob, hashlib, json, lzma, os, re, shutil, struct, subprocess, sys, time, zlib
 from contextlib import ExitStack, suppress
 from multiprocessing.util import Finalize
 from typing import NoReturn
@@ -4041,17 +4041,37 @@ def oodle_stop():
     if p is not None: _oodle_close(p)
     err.close()
 
+def _gamedec():
+    """The tool that runs the game's own decoder where there is no Mac host (dm/tools/gamedec): DM_GAMEDEC names it, and
+    otherwise it is looked for by name, which finds the release's tools folder once the packer has put it on PATH."""
+    return os.environ.get('DM_GAMEDEC') or shutil.which('gamedec.exe') or shutil.which('gamedec')
+
+def oodle_host():
+    """(argv of a DM_OODLE_SERVE host, what to call it) or (None, why there is none). Two shapes, one protocol: a Mac host
+    over DM_OODLE_HOST + DM_OODLE_MODULES (the rewritten modules it finds the decoder in, hle_oodle.c), or gamedec over
+    DM_OODLE_GAME (the extracted game folder, whose ExeFS/main it loads into ARMeilleure) with DM_OODLE_HOST or DM_GAMEDEC.
+    gamedec is the path a machine with no Mac has: it executes the same ARM64 decoder function instead of borrowing one."""
+    host, mods, game = os.environ.get('DM_OODLE_HOST'), os.environ.get('DM_OODLE_MODULES'), os.environ.get('DM_OODLE_GAME')
+    if host and game: return [host, game], host
+    if host and mods: return [host, mods], host
+    tool = _gamedec()
+    if tool and game: return [tool, game], tool
+    return None, ('DM_OODLE_GAME (the extracted game folder, whose ExeFS/main holds the decoder) plus gamedec on PATH or in '
+                  'DM_GAMEDEC (dm/tools/gamedec), or the Mac host through DM_OODLE_HOST + DM_OODLE_MODULES '
+                  '(make -C dm/host GAME=<id> dmhost)')
+
 def oodle_ask(comp, n, *, legacy_lzna=False):
     """The game's own decoder: OodleLZ_Decompress (Trinity's packs are Oodle Mermaid, Pokémon Legends: Arceus's GFPAK entries Oodle Kraken, and Oodle is linked into main), or LZ5_decompress_safe (DRAGON QUEST XI S's legacy Unreal paks):
-    one Mac host per worker process in its tool mode (dm/host/hle_oodle.c, DM_OODLE_SERVE), fed over a pipe. DM_OODLE_HOST = the host, DM_OODLE_MODULES = the rewritten modules it loads
-    (the NSP script sets both for a game with Trinity packs, Oodle PKZ or GFPAK entries, Anvil / Scimitar forges, or legacy Unreal paks, profile_guess.py shader_sources). → (the decoded bytes or None, the host is gone)"""
+    one host per worker process in its tool mode (dm/host/hle_oodle.c, DM_OODLE_SERVE), fed over a pipe. DM_OODLE_HOST = the host, DM_OODLE_MODULES = the rewritten modules it loads
+    (the NSP script sets both for a game with Trinity packs, Oodle PKZ or GFPAK entries, Anvil / Scimitar forges, or legacy Unreal paks, profile_guess.py shader_sources), or gamedec, which runs the decoder on any machine (oodle_host). → (the decoded bytes or None, the host is gone)"""
     global _OODLE, _OODLE_FIN
     if _OODLE is None:
         import tempfile
-        host, mods = os.environ.get('DM_OODLE_HOST'), os.environ.get('DM_OODLE_MODULES')
-        if not host or not mods: red('Oodle- or LZ5-compressed game files: set DM_OODLE_HOST (the Mac host, make -C dm/host GAME=<id> dmhost) and DM_OODLE_MODULES (the rewritten modules) to decode them with the game\'s own decoder')
+        argv, why = oodle_host()
+        if argv is None:
+            red('Oodle- or LZ5-compressed game files: set ' + why + ' to decode them with the game\'s own decoder')
         err = tempfile.TemporaryFile()
-        _OODLE = (subprocess.Popen([host, mods], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, env=dict(os.environ, DM_OODLE_SERVE='1')), err)
+        _OODLE = (subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, env=dict(os.environ, DM_OODLE_SERVE='1')), err)
         _OODLE_FIN = Finalize(None, oodle_stop, exitpriority=0)
     p, err = _OODLE
     if p is None: return None, True
@@ -4075,7 +4095,7 @@ def oodle_said():   # what the host wrote so far
     return _OODLE[1].read().decode(errors='replace')
 
 def oodle_red(comp, n) -> NoReturn:
-    red(f'the game\'s decoder in the Mac host failed on a {len(comp)} → {n} byte stream; ---- host output ----\n' + oodle_said()[-3000:])
+    red(f'the game\'s own decoder failed on a {len(comp)} → {n} byte stream; ---- decoder output ----\n' + oodle_said()[-3000:])
 
 def oodle(comp, n, *, legacy_lzna=False):
     s, _ = oodle_ask(comp, n, legacy_lzna=legacy_lzna)
@@ -4544,7 +4564,7 @@ def ue_inline_shaders(d, label, out):
     # UE4 also stores Oodle records in {u64 raw size, u32 stored size, code} frames (Borderlands 3).
     # Its framing only nominates a candidate. Require room for an LSLG record before calling
     # the decoder: ordinary asset data in Dispatch resembles a frame that claims 217 raw bytes.
-    if _OODLE is not None or (os.environ.get('DM_OODLE_HOST') and os.environ.get('DM_OODLE_MODULES')):
+    if _OODLE is not None or oodle_host()[0] is not None:
         for m in uepak.OODLE_BLOCK.finditer(d):
             at = m.start()
             if at < 12: continue

@@ -19,10 +19,10 @@ shader_versions	v262144
 # ---- Files ----
 # subsdk0 is NintendoSDK_movie (main imports from it)
 modules	main subsdk0 sdk
-# No packer has a path for this one yet: the shaders sit in Oodle-, LZ5- or PKZ-compressed archives, and only the game
-# own decoder unpacks those (shader_split.py oodle(), dm/host/hle_oodle.c) -- arm64 code the Mac host runs, and this
-# fork has no Mac build step at all. So it fails on Windows, Linux and macOS alike; supported_list.py marks the row
-# from this key.
+# This one links LZ5, not Oodle: LZ5_decompress_safe takes 512 KB of the game own malloc on every call, and that
+# allocator only exists once the SDK has started, so the decoder returns -1 in a tool that never starts it. The Mac
+# host springs the same trap by serving LZ5 only after nninitStartup. Until gamedec starts enough of the SDK, the row
+# stays marked; supported_list.py marks it from this key.
 needs_mac_shaders	1
 
 romfs_marker	JackGame/Content/Paks/pakchunk1-Switch.pak

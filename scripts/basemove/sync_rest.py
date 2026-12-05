@@ -5,7 +5,7 @@ Why: packer_sync.py covers only dm/tools, dm/gfx, dm/games, dm/host and dm/third
 scripts/ are nobody's job and quietly fall behind upstream. This copies upstream over those files in the fork.
 
 Only files both sides have: this fork keeps a deliberate subset of upstream (its .gitignore says so), so a file we never
-had is not added -- for that full picture use drift.py. The root .gitignore and the five needs_mac_shaders profiles are
+had is not added -- for that full picture use drift.py. The root .gitignore and the needs_mac_shaders profiles are
 ours and stay.
 
     python scripts/basemove/sync_rest.py [upstream tree]   # default: ../nx-orig, env NXN_UPSTREAM

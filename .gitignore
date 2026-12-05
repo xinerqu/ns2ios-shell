@@ -7,6 +7,11 @@
 __pycache__/
 .pytest_cache/
 *.pyc
+
+# `dotnet build` / `dotnet publish` output under dm/ (dm/tools/gamedec and the vendored projects beside it). The vendored
+# tree keeps its own bin/ + obj/ rules; these lines are what keeps a local build of the tools from being committed here.
+bin/
+obj/
 dm/ios/Gen/
 
 # Made from each shader build's Mac outputs (c1_guard.py, cb_extent.py; the NSP script makes them), not committed

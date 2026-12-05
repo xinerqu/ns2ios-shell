@@ -1,0 +1,25 @@
+<!-- The game's own decoder (Oodle / LZ5) in a tool, for dm/gfx/tools/shader_split.py. It runs the decoder function linked
+     into the game's main with Ryujinx's ARMeilleure (dm/third_party/ryujinx/src/ARMeilleure, MIT), so a Windows packing
+     machine decodes what the Mac host decodes (dm/host/hle_oodle.c), by running the same ARM64 code.
+     It is published as a self-contained single-file exe by shell.yml's windows-tools job (the release's
+     nxnative-windows-tools.zip), and dm/tools/native_tools.sh builds it for the Mac too. -p:RyuSrc=<dir> points it at
+     another copy of the vendored Ryujinx source. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>gamedec</AssemblyName>
+    <!-- A native executable (NativeAOT): the packing machine has no .NET runtime. -->
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <RyuSrc Condition="'$(RyuSrc)' == ''">$(MSBuildThisFileDirectory)../../third_party/ryujinx</RyuSrc>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(RyuSrc)/src/ARMeilleure/ARMeilleure.csproj" />
+    <ProjectReference Include="$(RyuSrc)/src/Ryujinx.Cpu/Ryujinx.Cpu.csproj" />
+    <ProjectReference Include="$(RyuSrc)/src/Ryujinx.Memory/Ryujinx.Memory.csproj" />
+    <ProjectReference Include="$(RyuSrc)/src/Ryujinx.Common/Ryujinx.Common.csproj" />
+  </ItemGroup>
+</Project>

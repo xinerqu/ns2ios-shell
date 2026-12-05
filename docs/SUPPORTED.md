@@ -9,7 +9,7 @@ Generated from `dm/games/*/game.tsv` by `dm/tools/supported_list.py` — do not 
 - **首次启动**要编译着色器：打包时只把 Switch 的着色器翻译成 Metal 源码，编译在手机上做（之后有缓存）。几秒到大作几分钟，启动时有进度页。
 - **内存**：iOS 给不带 entitlement 的应用约 3.4 GB；本项目的壳在构建时已请求提高上限，侧载工具保留该权限后可用到 6–8 GB。
 - 表内是本仓库带参数、并且打包器跟随其快照验证过的游戏。**不在表内**的游戏，打包器会尝试从上游取它的参数并尽力打包（未经本仓库验证，可能跑不起来），不会产出半成品 IPA。
-- **标着「暂不支持」的游戏**：着色器压在 Oodle / LZ5 容器里（Trinity 包、PlatinumGames PKZ、旧式 Unreal pak），只有游戏自己的解码器能解，而那段代码是 Switch 的 arm64 机器码，只能在 Apple Silicon（M 系列）的 Mac 上跑。**当前版本的打包器没有这条通路**，所以这几款在 Windows、Linux、macOS 上都会失败——它会在拆着色器那步停下并说明，不会产出装上去却画不出东西的半成品。详见 README 的「现在打不了的游戏」。
+- **标着「暂不支持」的游戏**：着色器压在 Oodle / LZ5 容器里（Trinity 包、PlatinumGames PKZ、旧式 Unreal pak），只有游戏自己的解码器能解，而那段代码是 Switch 的 arm64 机器码。**打包器现在用 `tools/gamedec.exe` 跑它**（ARMeilleure 解释执行，`--tools` 指向工具目录即可），所以 Oodle 那几款已经在表里正常打包，Windows 和 macOS 都行；仍标着这个的是 LZ5：`LZ5_decompress_safe` 每次从游戏自己的 malloc 取 512 KB，而那个分配器要 SDK 启动后才存在，工具还没把 SDK 起到那一步。标着的会被打包器在拆着色器那步停下并说明，不会产出装上去却画不出东西的半成品。详见 README 的「现在打不了的游戏」。
 - **标着「暂不支持（多程序合集）」的游戏**：一个应用里装了多个程序（《超级马力欧 3D 收藏集》= 启动器 + 马力欧 64 + 阳光；银河那一版是 32 位 ARM，Mac 上也跑不了）。上游的做法是把每个程序的参数编成一张表，启动器用 `oe::ExecuteProgram` 换程序；**本项目的壳一个应用只跑一个程序**，打进去启动器能起，点进去就停了。**打包器读到这种 profile 会直接停下并说明**，不会产出半成品。
 - **标着「需抓一次」的游戏**：着色器只在游戏跑起来时才生成，没有文件可拆。先用手机装一个不带画面的包抓一次，再打第二遍——**不需要 Mac**，Windows + 手机就够。步骤见 `docs/CAPTURE.zh-CN.md`。
 
@@ -51,7 +51,7 @@ Generated from `dm/games/*/game.tsv` by `dm/tools/supported_list.py` — do not 
 | Batman: Arkham Knight | `0100ACD0163D0000` | 1.0.5 | 60 fps |
 | Bayonetta | `010076F0049A2000` | 1.1 |  |
 | Bayonetta 2 | `01007960049A0000` | 1.2 |  |
-| Bayonetta 3 | `01004A4010FEA000` | 1.2.0 | 暂不支持 |
+| Bayonetta 3 | `01004A4010FEA000` | 1.2.0 |  |
 | Bayonetta Origins: Cereza and the Lost Demon | `0100CF5010FEC000` | 1.0.0 |  |
 | Big Brain Academy: Brain vs. Brain | `0100620012D6E000` | 1.2.0 | handheld |
 | BioShock 2 Remastered | `01002620102C6000` | 1.0.2 | 60 fps |
@@ -136,7 +136,7 @@ Generated from `dm/games/*/game.tsv` by `dm/tools/supported_list.py` — do not 
 | Fate/stay night REMASTERED | `010023301E41C000` | 1.4.1 |  |
 | FIFA 23 Legacy Edition | `01001C8016B4E000` | 1.0.3（也可 1.0.0） |  |
 | FINAL FANTASY CRYSTAL CHRONICLES Remastered Edition | `0100CE4010AAC000` | 1.0.3 | 60 fps |
-| FINAL FANTASY RESONANCE | `0100606026F12000` | 1.0.1 | 60 fps · 暂不支持 |
+| FINAL FANTASY RESONANCE | `0100606026F12000` | 1.0.1 | 60 fps |
 | FINAL FANTASY RESONANCE (Asian release) | `0100B8A026F14000` | 1.0.1 | 60 fps |
 | FINAL FANTASY TACTICS - The Ivalice Chronicles | `010038B015560000` | 1.4.0 |  |
 | FINAL FANTASY V | `0100AA201415C000` | 1.2.0_5 |  |
@@ -239,7 +239,7 @@ Generated from `dm/games/*/game.tsv` by `dm/tools/supported_list.py` — do not 
 | Oceanhorn | `01007D7001D0E000` | 1.0.1 |  |
 | Oceanhorn 2: Knights of the Lost Realm | `01006CB010840000` | 1.1 | 60 fps |
 | OCTOPATH TRAVELER | `010057D006492000` | 1.0.5 | 60 fps |
-| OCTOPATH TRAVELER 0 | `01005270232F2000` | 1.0.5 | 60 fps · 暂不支持 |
+| OCTOPATH TRAVELER 0 | `01005270232F2000` | 1.0.5 | 60 fps |
 | OCTOPATH TRAVELER II | `0100A3501946E000` | 1.1.1 | 60 fps |
 | Opus Magnum: Complete Edition | `0100BE1025DA8000` | 1.4.1 |  |
 | Orbitals | `040032B023CA4000` | 1.1.2.0 | 60 fps |
@@ -269,7 +269,7 @@ Generated from `dm/games/*/game.tsv` by `dm/tools/supported_list.py` — do not 
 | Pokémon Friends | `010008C01E742000` | 1.1.5 |  |
 | Pokémon LeafGreen Version | `010034D02340E000` | 1.0.0 |  |
 | Pokémon Legends: Arceus | `01001F5010DFA000` | 1.1.1 |  |
-| Pokémon Legends: Z-A | `0100F43008C44000` | 2.0.2 | 暂不支持 |
+| Pokémon Legends: Z-A | `0100F43008C44000` | 2.0.2 |  |
 | Pokémon Scarlet | `0100A3D008C5C000` | 1.0.0 |  |
 | Pokémon Shield | `01008DB008C2C000` | 1.3.2 |  |
 | Pokémon Shining Pearl | `010018E011D92000` | 1.3.0 | 60 fps |

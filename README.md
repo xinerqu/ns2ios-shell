@@ -20,7 +20,7 @@ repository or CI.
 ## Quick start (Windows)
 
 **Download one file: `ns2ios-packer.exe`** — the fifth asset of the newest release. That is the whole tool. It fetches the
-shell, the five executables and the packer itself **from that same release**, which is why the three can never fall out of
+shell, the six executables and the packer itself **from that same release**, which is why the three can never fall out of
 step with each other.
 
 What the machine still needs: **Python 3.9 or newer** (the packer is Python; the `.exe` is only its window), your own game
@@ -119,7 +119,7 @@ On the **packing machine**:
 |---|---|
 | The packer | `Source code (zip)` from the release — **`dm/` must be there**, see above |
 | Python 3.9+ | `python -m pip install lz4 capstone fonttools backports.zstd pillow`, into **the interpreter that runs the packer** |
-| Five executables | From `nxnative-windows-tools.zip`, passed with `--tools`. They cover everything the packer shells out to, `zstd` included, so no separate utility hunt. The archive also carries `pyft\`, a free-threaded Python (no GIL) that only the shader translation runs under: the same code there finishes about a third sooner. Nothing is installed, and a bundle without it translates as it always did |
+| Six executables | From `nxnative-windows-tools.zip`, passed with `--tools`. They cover everything the packer shells out to, `zstd` included, so no separate utility hunt; `gamedec.exe` is the one that runs a game's own Oodle decoder (see *Games that need the game's own decoder*). The archive also carries `pyft\`, a free-threaded Python (no GIL) that only the shader translation runs under: the same code there finishes about a third sooner. Nothing is installed, and a bundle without it translates as it always did |
 | `prod.keys` | Dumped from your own console. It never leaves your machine: it is passed to `nx_extract` as an argument and is not written to any log |
 
 No .NET SDK, no C++ toolchain, no Mac. (Building the tools yourself is possible: `dotnet publish dm/tools/nx_extract -r win-x64
@@ -213,28 +213,29 @@ extra install and a minute of play.
 Both count as **supported games**, just slower. Keep the captured folder: repacking the same game needs `--vk-capture`
 again, not another run; a different game needs its own.
 
-### Games that cannot be packed yet
+### Games that need the game's own decoder
 
-Their shaders sit inside the game's own Oodle or LZ5 archives, and only the game's own decoder can unpack those — code
-that is Switch arm64 machine code, which only an Apple silicon (M-series) Mac can run natively. **The current packer has
-no such step**, so they fail on Windows, Linux and macOS alike. The list is the rows marked 暂不支持 in
-[docs/SUPPORTED.md](docs/SUPPORTED.md); the table below only records where each one keeps its shaders:
+Their shaders sit inside the game's own Oodle or LZ5 archives, and only the game's own decoder unpacks those — code that
+is Switch arm64 machine code. `gamedec.exe` (in the release's `nxnative-windows-tools.zip`, passed with `--tools`) runs
+that code itself, so an Oodle title packs on Windows and on a Mac alike:
 
-| Game | Title ID | Where its shaders live |
-|---|---|---|
-| Bayonetta 3 | `01004A4010FEA000` | PlatinumGames PKZ |
-| DRAGON QUEST XI S | `01006C300E9F0000` | legacy Unreal pak (LZ5) |
-| FINAL FANTASY RESONANCE | `0100606026F12000` | Unreal ShaderArchive |
-| OCTOPATH TRAVELER 0 | `01005270232F2000` | Unreal ShaderArchive |
-| Pokémon Legends: Z-A | `0100F43008C44000` | Trinity packs (Game Freak) |
+| Game | Title ID | Where its shaders live | Packs from Windows |
+|---|---|---|---|
+| Bayonetta 3 | `01004A4010FEA000` | PlatinumGames PKZ | yes |
+| FINAL FANTASY RESONANCE | `0100606026F12000` | Unreal ShaderArchive | yes |
+| OCTOPATH TRAVELER 0 | `01005270232F2000` | Unreal ShaderArchive | yes |
+| Pokémon Legends: Z-A | `0100F43008C44000` | Trinity packs (Game Freak) | yes |
+| DRAGON QUEST XI S | `01006C300E9F0000` | legacy Unreal pak (LZ5) | not yet |
 
-The packer stops as soon as it has read the title ID and loaded the game's profile — **before it unpacks anything** —
-and says which game it is and why; it never produces an IPA that installs but cannot draw. These carry a matching
-mark in the supported list.
+DQ11S is the one left: it links LZ5 instead of Oodle, and `LZ5_decompress_safe` takes 512 KB of the game's own malloc on
+every call — an allocator that only exists once the game's SDK has started. The Mac host springs that trap by serving LZ5
+only after `nninitStartup`; a tool that never starts the SDK cannot, so that title still carries the mark and the packer
+stops as soon as it has read the title ID, **before it unpacks anything**, saying which game it is and why. It never
+produces an IPA that installs but cannot draw.
 
-> Upstream's Mac route does pack these, in **one run**: it builds a Mac host inside the pack and unpacks the shaders
-> with the game's own decoder — no separate capture, no phone. The difference is that it wants that machine to be an
-> Apple silicon Mac, while the group above is the other way round: the phone captures and Windows packs, no Mac at all.
+> Upstream's Mac route packs these in **one run** by building a Mac host inside the pack. `gamedec.exe` is the same idea
+> without the Mac: it loads the game's `ExeFS/main` into ARMeilleure (the ARM64 translator Ryujinx uses) and calls the
+> decoder for the split. Source: [dm/tools/gamedec](dm/tools/gamedec).
 
 Every other game on the supported list packs and plays from its own files, LÖVE and Vulkan titles included.
 

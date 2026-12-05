@@ -8,7 +8,7 @@ name: Build shell
 #             upstream's newest
 #   fork      this repository's tree as it stands, for looking at this checkout alone (no overlay applied)
 #
-# The output contains no game content: a few MB of app plus five Windows executables (the packer's tools, zstd among
+# The output contains no game content: a few MB of app plus six Windows executables (the packer's tools, zstd among
 # them, so a user never has to hunt for one). Users pack their own game files into the shell with scripts/nxn_pack.py
 # and sideload the result.
 
@@ -143,6 +143,11 @@ jobs:
       - name: Build the shader translator
         run: dotnet publish dm/gfx/tools/dmsh_xlate -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o out/dmsh_xlate
 
+      # The game's own Oodle/LZ5 decoder, run by ARMeilleure (dm/tools/gamedec): the Mac host's job, done from the
+      # game's own ARM64 code on any machine. NativeAOT like the other two, because a packing machine has no .NET.
+      - name: Build gamedec
+        run: dotnet publish dm/tools/gamedec -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o out/gamedec
+
       - name: Build SPIRV-Cross at the pinned tag
         env:
           # A fixed build time, because two things in this exe are the build's clock and nothing else: the PE header's
@@ -251,6 +256,7 @@ jobs:
           test -f out/nx_extract/nx_extract.exe
           test -f out/dmsh_xlate/dmsh_xlate.exe
           test -f out/zstd/zstd.exe
+          test -f out/gamedec/gamedec.exe
           ./out/spirv-cross/spirv-cross.exe --help > /dev/null
           ./out/glslang/glslangValidator.exe --version
 
@@ -259,7 +265,7 @@ jobs:
           # uploads flat, so tools/ ends up with exactly the .exe files nxn_pack.py --tools expects.
           mkdir -p stage
           cp out/nx_extract/nx_extract.exe out/dmsh_xlate/dmsh_xlate.exe out/spirv-cross/spirv-cross.exe \
-             out/glslang/glslangValidator.exe out/zstd/zstd.exe stage/
+             out/glslang/glslangValidator.exe out/zstd/zstd.exe out/gamedec/gamedec.exe stage/
           ls -l stage
 
       - uses: actions/upload-artifact@v4
@@ -419,10 +425,11 @@ jobs:
           set -euo pipefail
           cd "$GITHUB_WORKSPACE/fork"
           python3 dm/tools/packer_sync.py . "$TREE" --sync
-          # packer_sync overwrites the five Oodle/LZ5 profiles with upstream's copy, which has no needs_mac_shaders key
+          # packer_sync overwrites the Oodle/LZ5 profiles with upstream's copy, which has no needs_mac_shaders key
           # (that key is this fork's: supported_list.py marks those rows from it). Every build dropped it and committed
           # the drop, so the next base move had to put it back by hand -- twice (2026-10-28, 2026-10-29). The script
-          # re-adds only that key, so anything else upstream changed in those files still comes through.
+          # re-adds only that key, so anything else upstream changed in those files still comes through. Oodle titles
+          # no longer carry it (dm/tools/gamedec runs the game's own decoder on Windows); LZ5 ones still do.
           python3 scripts/restore_mac_shader_marks.py .
           if [ -z "$(git status --porcelain)" ]; then
             echo "already level with upstream"
@@ -764,7 +771,7 @@ jobs:
           rm -rf flat/pyft
           if [ -d tools/pyft ]; then cp -r tools/pyft flat/pyft; else echo "::error::the windows-tools artifact has no pyft/"; exit 1; fi
           ls -l flat | head -12
-          for t in nx_extract dmsh_xlate spirv-cross glslangValidator zstd; do
+          for t in nx_extract dmsh_xlate spirv-cross glslangValidator zstd gamedec; do
             test -f "flat/$t.exe" || { echo "::error::the windows-tools artifact has no $t.exe"; exit 1; }
           done
           test -f flat/pyft/python.exe || { echo "::error::pyft/python.exe is missing"; exit 1; }
@@ -867,13 +874,13 @@ jobs:
           |---|---|
           | **`ns2ios-packer.exe`** | **One file, the whole tool.** It downloads the shell, the tools and the packer below by itself, then packs your game with a few clicks. Windows 10 or newer; see *Use it*. |
           | `<version>.zip` | The shell: an unsigned iOS app with no game content. Pack your own game files into it. |
-          | `nxnative-windows-tools.zip` | `nx_extract.exe`, `dmsh_xlate.exe`, `spirv-cross.exe`, `glslangValidator.exe`, `zstd.exe` — self-contained; no .NET SDK or C++ toolchain needed, and nothing else to install. Also `pyft\`: a free-threaded Python the shader translation runs under (about a third faster, and only that step uses it). |
+          | `nxnative-windows-tools.zip` | `nx_extract.exe`, `dmsh_xlate.exe`, `spirv-cross.exe`, `glslangValidator.exe`, `zstd.exe`, `gamedec.exe` — self-contained; no .NET SDK or C++ toolchain needed, and nothing else to install. Also `pyft\`: a free-threaded Python the shader translation runs under (about a third faster, and only that step uses it). |
 
           ## Use it
 
           **1. Download `ns2ios-packer.exe` and run it.** Windows warns about an unknown publisher — it is an unsigned
           open-source tool, so choose *More info → Run anyway*. The exe is the only thing you download by hand: it takes
-          the shell, the five executables and the packer **from this same release**, so they can never be mismatched.
+          the shell, the six executables and the packer **from this same release**, so they can never be mismatched.
 
           **2. Press *Check and download*.** Everything lands in `ns2ios-packer-data\versions\<tag>\` beside the exe. No
           registry entries, nothing installed system-wide: delete that folder and the tool is gone.
@@ -917,11 +924,11 @@ jobs:
           |---|---|
           | **`ns2ios-packer.exe`** | **一个文件就是全部工具。** 它自己去下壳、下工具、下打包器，然后点几下就把游戏打出来。Windows 10 及以上，用法见下。 |
           | `<version>.zip` | 壳：不含游戏内容的未签名 iOS 应用，把自己的游戏文件打进去。 |
-          | `nxnative-windows-tools.zip` | `nx_extract.exe`、`dmsh_xlate.exe`、`spirv-cross.exe`、`glslangValidator.exe`、`zstd.exe`——自包含，不需要 .NET SDK 或 C++ 工具链，也不用另装任何东西。另外还有 `pyft\`：一个无 GIL 的 Python，只在翻译着色器那一步用（快三分之一左右）。 |
+          | `nxnative-windows-tools.zip` | `nx_extract.exe`、`dmsh_xlate.exe`、`spirv-cross.exe`、`glslangValidator.exe`、`zstd.exe`、`gamedec.exe`——自包含，不需要 .NET SDK 或 C++ 工具链，也不用另装任何东西。另外还有 `pyft\`：一个无 GIL 的 Python，只在翻译着色器那一步用（快三分之一左右）。 |
 
           ## 用法
 
-          **1. 下载 `ns2ios-packer.exe`，双击运行。** Windows 会提示"未知发布者"——这是未签名的开源工具，点「更多信息 → 仍要运行」即可。**你需要手动下载的只有这一个文件**：壳、五个工具、打包器都由它**从同一个 release** 里取，所以不可能出现版本对不上。
+          **1. 下载 `ns2ios-packer.exe`，双击运行。** Windows 会提示"未知发布者"——这是未签名的开源工具，点「更多信息 → 仍要运行」即可。**你需要手动下载的只有这一个文件**：壳、六个工具、打包器都由它**从同一个 release** 里取，所以不可能出现版本对不上。
 
           **2. 点「检查更新并下载」。** 所有东西落到 exe 旁边的 `ns2ios-packer-data\versions\<tag>\`。不写注册表、不装进系统目录，删掉这个文件夹就等于没装过。
 

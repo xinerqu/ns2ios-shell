@@ -34,6 +34,10 @@
 + dm/tools/packer_sync.py                 # keeps this fork's copies of dm/tools, dm/gfx/tools and dm/games level with upstream
 + scripts/check_shim_surface.py           # does the no-Metal shim still answer the commands upstream issues (a base move broke it three times)
 + dm/tools/nx_extract/AlignedReadStorage.cs    # 16-byte aligned reads when an update is layered over its base
++ dm/tools/gamedec/                       # runs the game's own Oodle/LZ5 decoder -- arm64 code -- with ARMeilleure, on any host: what a Mac used to run (dm/host/hle_oodle.c)
++ dm/third_party/ryujinx/src/ARMeilleure/  # the ARM64 translator gamedec runs on (from S2Arm's vendored Ryujinx); MIT, unchanged
++ dm/third_party/ryujinx/src/Ryujinx.Cpu/
++ dm/third_party/ryujinx/src/Ryujinx.Memory/
 + dm/ios/tools/make_shell_patch.py        # regenerates .shell-patches/*.patch after editing a "~" file
 + dm/games/0000000000000000/game.tsv      # neutral placeholder profile the shell is compiled against
 + dm/games/0000000000000000/dmsh_chain.h

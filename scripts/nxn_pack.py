@@ -1606,18 +1606,17 @@ def vk_capture_hint(text):
 def shader_split_hint(text):
     """What shader_split.py's Oodle messages mean for someone packing on Windows, instead of what they say.
 
-    shader_split.py can decode Oodle-compressed archives, but only through the game's own decoder running in the Mac host: it
-    asks for DM_OODLE_HOST and suggests `make -C dm/host GAME=<id> dmhost`. That instruction is useless here -- the whole
-    point of this route is that the user has no Mac -- and repeating it makes a known limitation of the route look like a
-    setup mistake on their side. So the packer says it plainly and points at the two documents that answer the next question.
+    shader_split.py decodes Oodle-compressed archives with the game's own decoder, run by tools/gamedec.exe (which executes
+    the game's ARM64 decoder function; dm/host's Mac host is the other way). Its own message names DM_OODLE_GAME and
+    DM_GAMEDEC, which is the tool's vocabulary, not the packer's: here the packer sets both, so a message that asks for
+    them means the tool was not found. Said plainly, with the two documents that answer the next question.
     """
-    if 'DM_OODLE_HOST' in text or 'DM_OODLE_MODULES' in text:
+    if 'DM_OODLE_GAME' in text or 'DM_GAMEDEC' in text or 'DM_OODLE_HOST' in text or 'DM_OODLE_MODULES' in text:
         return ('this game keeps its shaders in Oodle-compressed archives (Trinity packs, PlatinumGames PKZ, or an older\n'
-                "    Unreal pak). Oodle is only decoded by the game's own code, running inside the Mac host, and this route\n"
-                '    has no Mac at all (tools/ holds .exe files only), so this title cannot be packed here, on any machine:\n'
-                '    docs/SUPPORTED.md lists it as 暂不支持.\n'
-                '\n'
-                '    Games that pack straight from Windows are listed in the same file.')
+                "    Unreal pak), so the split decodes them with the game's own decoder. That needs gamedec.exe, which the\n"
+                "    release's nxnative-windows-tools.zip carries beside the other tools: pass that folder with --tools (or\n"
+                '    put gamedec.exe on PATH).\n'
+                '    docs/SUPPORTED.md lists which titles are in reach.')
     return None
 
 
@@ -1959,7 +1958,7 @@ def split_cache_publish(tid, key, pkg, tb, version):
     return n
 
 
-def step_shaders(dirs, versions, prof_dir, tables, work, tid, force=False):
+def step_shaders(dirs, versions, prof_dir, tables, work, tid, force=False, tools_dir=None):
     """shader_split.py: pull the shaders out of the game files and produce the four tables. The rows must match the
     profile's (that is how we know the files are the version the profile was built from).
 
@@ -1996,9 +1995,21 @@ def step_shaders(dirs, versions, prof_dir, tables, work, tid, force=False):
         split_cache_restore(hit, pkg, tb)
         say('shader split reused from the cache (%s, key %s)' % (key, cache_key))
     else:
+        env = {'DM_GAME': tid, 'J': str(JOBS)}
+        # A game whose shaders sit in Oodle-compressed archives is decoded by its own decoder, run by gamedec.exe
+        # (shader_split.py oodle_host): the tool is given the extracted game folder, whose ExeFS/main it loads into
+        # ARMeilleure. Set whenever both are here; the split starts the tool only for an archive that needs it.
+        game_dir = next((dirs[v] for v in versions if v in dirs), None)
+        tool = find_tool('gamedec', tools_dir)
+        if tool is None:
+            w = shutil.which('gamedec.exe') or shutil.which('gamedec')
+            tool = Path(w) if w else None
+        if game_dir is not None and tool is not None:
+            env['DM_OODLE_GAME'] = str(game_dir)
+            env['DM_GAMEDEC'] = str(tool)
         run([PY, GFX / 'shader_split.py', ','.join(str(romfs_source(dirs[v])) for v in versions),
              ','.join(str(dirs[v] / 'ExeFS' / 'main') for v in versions), pkg] + [tb / n for n in names],
-            env={'DM_GAME': tid, 'J': str(JOBS)}, log=work / 'logs' / 'shader_split.log', what='splitting the shaders out of the game files',
+            env=env, log=work / 'logs' / 'shader_split.log', what='splitting the shaders out of the game files',
             hint=shader_split_hint)
         if cache_key: split_cache_publish(tid, cache_key, pkg, tb, key)
     stamp.write_text(key, encoding='utf-8')   # the reuse above must not serve another set of versions
@@ -2985,13 +2996,14 @@ def main():
     # The profile already says this title's shaders are out of reach of this route (needs_mac_shaders, the key
     # supported_list.py marks 暂不支持 from). Refuse before the extraction: the same answer cost one reporter a whole
     # unpack and then a [RED] from shader_split.py that named a folder instead of the reason (issue #3).
+    # Since tools/gamedec.exe runs the game's own decoder on any machine, only LZ5 titles still need the SDK to have
+    # started before the decoder works, which the tool cannot do: those stay marked.
     if one(rows, 'needs_mac_shaders') and not a.skip_oodle_check:
         die('%s (%s) keeps its shaders where only its own decoder reaches them: in archives compressed with Oodle or LZ5,\n'
-            '    unpacked by the copy of that decoder linked into the game\'s own code -- which this packer runs inside the\n'
-            '    Mac host (dm/host/hle_oodle.c) and only on a Mac with Apple silicon, since it executes the game\'s ARM64\n'
-            '    modules. There is no Mac in the Windows route (tools/ holds .exe files only), so this title cannot be packed\n'
-            '    here, on any machine: docs/SUPPORTED.md lists it as 暂不支持.\n'
-            '    If you already have the decoded shader archives from such a run (ue_shaders/ or glslc_capture/ beside the\n'
+            '    unpacked by the copy of that decoder linked into the game\'s own code. gamedec.exe (the release\'s tools)\n'
+            '    runs that decoder, but this title\'s decoder needs the game\'s SDK to have started first, which a tool\n'
+            '    cannot do: docs/SUPPORTED.md lists it as 暂不支持.\n'
+            '    If you already have the decoded shader archives from a Mac run (ue_shaders/ or glslc_capture/ beside the\n'
             '    extract folder), --skip-oodle-check packs on and shader_split.py uses them.'
             % (one(rows, 'name', tid), tid))
 
@@ -3113,20 +3125,24 @@ def main():
         else:
             warn('the unpacked files match no build row in %s: packing them from a profile derived from them'
                  % gdir.name)
-    # Refused here rather than at the shader step: this route has no Mac host, so an archive that only the game's own
-    # Oodle decoder unpacks is the end of the road, and the extraction and the rewrite that used to run first were
-    # several minutes of work for an answer the RomFS headers already hold.
+    # Said here rather than at the shader step: the extraction and the rewrite that used to run first were several
+    # minutes of work for an answer the RomFS headers already hold. It is no longer a refusal -- tools/gamedec.exe runs
+    # the game's own decoder on this machine (dm/tools/gamedec) -- only a statement of what will do the decoding, and a
+    # refusal is left for the machine where that tool is missing.
     if not a.skip_oodle_check:
         why = oodle_archives(game, mods, tid)
         if why:
-            die('this game keeps its shaders in archives that only its own Oodle decoder can unpack:\n'
-                + ''.join('    %s: %s\n' % kv for kv in why.items()) +
-                '    Oodle is not open source. The decoder is the copy linked into the game\'s own code, and it is run\n'
-                '    inside the Mac host (dm/host/hle_oodle.c) -- which needs a Mac with Apple silicon, since it executes\n'
-                '    the game\'s ARM64 modules. This packer drives the Windows executables in tools/ and has no such host\n'
-                '    to borrow the decoder from, so this title cannot be packed by this route, on any machine.\n'
-                '    Games that pack straight from Windows: docs/SUPPORTED.md.\n'
-                '    --skip-oodle-check packs on and stops at the shader step as before.')
+            tool = find_tool('gamedec', tools_dir)
+            if tool:
+                say('%s: its shaders are in archives only its own Oodle decoder unpacks, and gamedec.exe decodes them: %s'
+                    % (', '.join(sorted(why)), tool))
+            else:
+                die('this game keeps its shaders in archives that only its own Oodle decoder can unpack:\n'
+                    + ''.join('    %s: %s\n' % kv for kv in why.items()) +
+                    "    Oodle is not open source, so the decoder is the copy linked into the game's own code -- and\n"
+                    '    tools/gamedec.exe runs that copy here (dm/tools/gamedec). It is missing: the release\'s\n'
+                    '    nxnative-windows-tools.zip carries it, so pass that folder with --tools.\n'
+                    '    --skip-oodle-check packs on and stops at the shader step as before.')
     # An Unreal game's shaders: the LZ4 kind this route can decode itself (issue #15), before the rewrite and the
     # translation rather than after them.
     step_ue_shaders(dirs, work, a.skip_oodle_check)
@@ -3241,7 +3257,7 @@ def main():
     # reads; the .conflicts.tsv is derived by other tools, not passed here)
     tables = ['shader_map.tsv', 'shader_facts.tsv', 'shader_pairs.tsv', 'pso_pairs.tsv']
     if route == 'nvn':
-        pkg_dir, tb, diff = step_shaders(dirs, versions, gdir, tables, work, tid, a.force)
+        pkg_dir, tb, diff = step_shaders(dirs, versions, gdir, tables, work, tid, a.force, tools_dir)
         lap('split the shaders out of the game files')
         prune_shader_cache(work)
         # A profile no longer carries the split tables (upstream generates them at build time since 2026-11-30 and keeps

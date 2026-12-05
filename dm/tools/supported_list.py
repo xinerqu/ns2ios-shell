@@ -63,10 +63,12 @@ def read_games(games_dir):
         features = []
         if one(rows, 'fps_target') == '60': features.append('60 fps')
         if one(rows, 'op_mode').lower() == 'handheld': features.append('handheld')
-        # A game whose shaders sit inside an Oodle- or LZ5-compressed container cannot be packed at all yet: only the game's own
-        # decoder unpacks those archives (shader_split.py oodle(), dm/host/hle_oodle.c), and that decoder is arm64 code the Mac
-        # host runs natively. Said here rather than inferred from the profile's prose, because a game can mention Oodle for other
-        # assets and still pack fine (Shin Megami Tensei V keeps its shader records inline in Oodle-compressed pak blocks).
+        # A game whose shaders sit inside an Oodle- or LZ5-compressed container needs the game's own decoder: shader_split.py
+        # oodle() runs it through dm/tools/gamedec, which executes the arm64 code with ARMeilleure on any host. Oodle titles are
+        # therefore packed on Windows and macOS alike. The key survives for LZ5 (LZ5_decompress_safe takes 512 KB of the game's
+        # malloc on every call, and that allocator only exists once the SDK has started) and for anything gamedec cannot run.
+        # Said here rather than inferred from the profile's prose, because a game can mention Oodle for other assets and still
+        # pack fine (Shin Megami Tensei V keeps its shader records inline in Oodle-compressed pak blocks).
         if one(rows, 'needs_mac_shaders'): features.append('暂不支持')
         # One app of several programs (Super Mario 3D All-Stars): upstream builds the host over a table of every program's
         # profile; this shell runs one program per app, so the launcher would start games that are not in the package. The
@@ -99,9 +101,11 @@ def render_md(games):
          '侧载工具保留该权限后可用到 6–8 GB。',
          '- 表内是本仓库带参数、并且打包器跟随其快照验证过的游戏。**不在表内**的游戏，打包器会尝试从上游取它的参数并尽力打包（未经本仓库验证，可能跑不起来），不会产出半成品 IPA。',
          '- **标着「暂不支持」的游戏**：着色器压在 Oodle / LZ5 容器里（Trinity 包、PlatinumGames PKZ、旧式 Unreal pak），'
-         '只有游戏自己的解码器能解，而那段代码是 Switch 的 arm64 机器码，只能在 Apple Silicon（M 系列）的 Mac 上跑。'
-         '**当前版本的打包器没有这条通路**，所以这几款在 Windows、Linux、macOS 上都会失败——它会在拆着色器那步停下并说明，'
-         '不会产出装上去却画不出东西的半成品。详见 README 的「现在打不了的游戏」。'
+         '只有游戏自己的解码器能解，而那段代码是 Switch 的 arm64 机器码。**打包器现在用 `tools/gamedec.exe` 跑它**'
+         '（ARMeilleure 解释执行，`--tools` 指向工具目录即可），所以 Oodle 那几款已经在表里正常打包，Windows 和 macOS 都行；'
+         '仍标着这个的是 LZ5：`LZ5_decompress_safe` 每次从游戏自己的 malloc 取 512 KB，而那个分配器要 SDK 启动后才存在，'
+         '工具还没把 SDK 起到那一步。标着的会被打包器在拆着色器那步停下并说明，不会产出装上去却画不出东西的半成品。'
+         '详见 README 的「现在打不了的游戏」。'
          + ('' if any('暂不支持' in g['features'] for g in games) else '（当前没有。）'),
          '- **标着「暂不支持（多程序合集）」的游戏**：一个应用里装了多个程序（《超级马力欧 3D 收藏集》= 启动器 + 马力欧 64 +'
          ' 阳光；银河那一版是 32 位 ARM，Mac 上也跑不了）。上游的做法是把每个程序的参数编成一张表，启动器用'
