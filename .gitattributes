@@ -1,0 +1,29 @@
+# Nothing in this tree is line-ending converted.
+#
+# Why: a Windows checkout with core.autocrlf=true rewrote every LF inside gzip streams, fat Mach-O images and .u32
+# fixtures.  Git calls a file binary only when it finds a NUL in the first 8000 bytes, and these have none, so the
+# conversion ran through them; the next commit then stored the damaged bytes as the blob.  151 files were hit, 148 of
+# them dm/games/*/pso_manifest.tsv.gz, and a packing run dies on the first one it touches:
+#
+#     gzip.BadGzipFile: CRC check failed        (dm/gfx/tools/dmsh_chain.py, via inputs())
+#
+# Text here is authored in LF and scripts/check_tree.py normalises CRLF either way, so turning the conversion off for
+# the whole tree costs nothing and ends this class of damage for good.
+* -text
+
+# Spelled out as well, so a reader can see what the rule above is protecting.
+*.gz    -text -diff
+*.u32   -text -diff
+*.bin   -text -diff
+*.nro   -text -diff
+*.nso   -text -diff
+*.nca   -text -diff
+*.wav   -text -diff
+*.png   -text -diff
+*.jpg   -text -diff
+*.ttf   -text -diff
+*.dylib -text -diff
+*.exe   -text -diff
+dm/gfx/tools/dmsh_xlate_bin/* -text -diff
+dm/gfx/tools/spirv_cross_bin/* -text -diff
+dm/tools/nx_extract_bin/*     -text -diff

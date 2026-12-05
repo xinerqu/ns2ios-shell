@@ -40,8 +40,21 @@ def wanted(rel, keep):
     return not (rel in keep or any(rel.startswith(k + '/') for k in keep))
 
 
+def binary(b):
+    """Whether git itself would call these bytes binary: a NUL in the first 8000, git's own rule.
+
+    It matters because the line-ending folding below must never touch such a file. A gzip stream, a fat Mach-O image and
+    a .u32 fixture usually have no NUL there, so git calls them text and converts them like any other -- and this script
+    used to hand-copy upstream's copy with CRLF folded to LF (normal() below), which for those files is not a line
+    ending but data: 151 tracked files were stored collapsed that way, 148 of them dm/games/*/pso_manifest.tsv.gz, and a
+    packing run died on the first one (gzip.BadGzipFile: CRC check failed, dm/gfx/tools/dmsh_chain.py inputs())."""
+    return b'\0' in b[:8000]
+
+
 def normal(b):
-    return b.replace(b'\r\n', b'\n')
+    """Bytes with CRLF folded to LF, for the text files only: a Windows checkout may still hold CRLF, and that is not a
+    difference from upstream. Binary files come back unchanged."""
+    return b if binary(b) else b.replace(b'\r\n', b'\n')
 
 
 def walk(root):

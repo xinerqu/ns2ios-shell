@@ -98,6 +98,8 @@
 ! scripts/check_tree.py
 ! scripts/verify_local.py                 # runs the local guards (preflight, check_tree, check_reference_calls, check_workflow_shell, check_pool_stride) as one table
 ! scripts/check_pool_stride.py            # a big-pool offset shifts by BIG_IDX, not the literal 24: our own invariant, which the upstream-comparing guards cannot see
+! scripts/check_binary_files.py           # every file marked -text holds upstream's bytes exactly: a Windows checkout with core.autocrlf rewrote 151 of them (dm/games/*/pso_manifest.tsv.gz), and packing a game died on the first
+! .gitattributes                          # `* -text`: nothing in this tree is line-ending converted, so that damage cannot come back
 ! scripts/restore_mac_shader_marks.py
 ! scripts/basemove
 ! scripts/tests

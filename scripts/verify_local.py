@@ -18,6 +18,12 @@ only on something that is actually wrong, so a red line here is never noise:
                  The guards above compare this tree with upstream's and are blind to an invariant
                  that is ours alone: this one caught a chunk lookup still on 16 MB after the
                  stride became 2 MB, which compiled and passed every other guard.
+  check_binary   every file marked `-text` holds upstream's bytes exactly. Git calls a file binary
+                 only when it finds a NUL in the first 8000 bytes, so a gzip stream or a fat
+                 Mach-O usually gets line-ending converted on a Windows checkout, and the next
+                 commit stores the damage. 151 files were hit that way and packing a game died on
+                 the first one (`gzip.BadGzipFile: CRC check failed`). check_tree normalises CRLF,
+                 so it saw nothing; this one compares the raw bytes.
 
 `python scripts/verify_local.py` from the fork root, or from anywhere (it finds its own root).
 `--quiet` prints only the table. Exit is 0 only if all of them pass.
@@ -91,6 +97,13 @@ def summarize_stride(lines):
     return tail, [l.strip() for l in lines[:-1] if 'not on BIG_IDX' in l]
 
 
+def summarize_binary(lines):
+    """'3693 file(s) marked -text compared' plus the verdict, or the files themselves."""
+    head = next((l.strip() for l in lines if 'marked -text compared' in l), '?')
+    tail = lines[-1].strip() if lines else '?'
+    return '%s; %s' % (head, tail), [l.strip() for l in lines if l.startswith('PROBLEM')]
+
+
 def main(argv):
     quiet = '--quiet' in argv
     sha = base_sha()
@@ -107,6 +120,7 @@ def main(argv):
     checks.append(('check_calls', [str(HERE / 'check_reference_calls.py'), str(FORK), str(UP)], FORK, summarize_calls))
     checks.append(('check_shell', [str(HERE / 'check_workflow_shell.py')], FORK, summarize_shell))
     checks.append(('check_stride', [str(HERE / 'check_pool_stride.py')], FORK, summarize_stride))
+    checks.append(('check_binary', [str(HERE / 'check_binary_files.py'), str(FORK), str(UP)], FORK, summarize_binary))
 
     rows = []
     for name, args, cwd, summ in checks:
