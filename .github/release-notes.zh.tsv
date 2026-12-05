@@ -232,3 +232,22 @@ host: the game's own title ID at run time, so a library is not refused as "built
 Revert the CI check against the base: the packer sync keeps the tree level with upstream's head	撤回「CI 对照补丁基准」那条改动：自动同步任务会把打包器副本更新到构建时的上游，下一次构建反而把它们看成未声明的漂移；对照上游 HEAD 才是同步任务能保持为真的东西
 Sync the docs upstream changed under the bot's sync	补同步上游在这期间改过的 5 篇文档（自动同步只覆盖打包器副本，不含 docs/）
 main.c: define dm_boot_tid above its first use	修编译：把日志用的 dm_boot_tid 定义移到首次使用之前（iOS 那边每个编译单元都会报隐式声明）
+nvn_mtl: the idle texture trim runs every 8 s again, not 2	空闲纹理回收改回每 8 秒一次：0052 那轮改成 2 秒（工作集低于 6 GB 时更勤）是为了压闪退，这一版没有复现，就按原来的节奏走，别为没证据的问题付功耗
+nvn_mtl: read the stamp and the table headers without the packer's carriage returns	读链号戳和着色器表头前先去掉回车：Windows 打包器写出的 c1_full.tsv 是 CRLF，逐字节比对会把整片表判成"不匹配"
+nometal_run: the Popen shim answers the Metal tools only (the rest is a real process)	免 Metal 编译器的垫层只接管 Metal 工具链那几个命令，其它命令交回真进程：原来拦得太宽，别的子进程也被吞了
+nometal_run: answer subprocess.Popen too, which upstream's shader chain now uses	垫层同时接管 subprocess.Popen：上游的着色器链改用它调工具，只拦 subprocess.run 会漏
+nometal_run: answer 'xcrun -f metal' with the real executable when the tools are installed	装了 Apple 工具链的机器上，`xcrun -f metal` 交出真实路径而不是垫层自己：dmsh_build 在 import 时就问这一句，答错就没有一次打包能过
+nxn_pack: the translation step's child inherits the environment (it spawns xcrun by name now)	翻译步骤的子进程继承环境变量：上游现在直接按名字 spawn xcrun，环境被清空就找不到垫层
+tool_lock: find dmsh_xlate.exe on Windows when registering a machine	Windows 上登记机器时能找到 dmsh_xlate.exe（原来只按没有后缀的名字找）
+nvn_mtl: big_of declared before pool_res_note, which the restored body calls	把 big_of 的声明挪到 pool_res_note 之前：补回来的函数体要调它
+nvn_mtl: pool_res_note's definition came back (its forward declaration stayed, the body did not)	补回 pool_res_note 的函数体：上一次移基只留下了前向声明，函数体丢了，要到链接期才报未定义
+git rm the scratch file that slipped into the last commit	删掉误进上一次提交的临时文件
+shell_build.sh: print the undefined-symbol block when the link fails	链接失败时把 undefined symbol 那一段打进日志：否则页面上只有一行 exit code 65
+nvn_mtl: db/dof are parameters now, no big_pool.old left, big_by_mem back	db/dof 改成函数参数，清掉残留的 big_pool.old，恢复 big_by_mem
+main.m: the env_file_read fprintf lost its escape (a real newline in the literal)	修 env_file_read 里 fprintf 丢掉的转义：字面量里混进了真的换行，写出的 dm/env.txt 被截断
+Library: the game page's rows use upstream's SettingLine (SettingRow is gone)	游戏库页面的行改用上游的 SettingLine：SettingRow 已被上游删掉
+Launcher: cheats open in their own list, and the patch is regenerated (CI was building the old one)	金手指改成在自己的列表里展开；同时重新生成补丁——上一版 CI 一直在编旧补丁，两轮报的行号一字不差
+Launcher: restore the Advanced nav and memory boxes the cheats line had displaced; CheatsView: content inside the struct	把被金手指那一行挤掉的高级导航和内存信息框放回去；CheatsView 的内容挪进结构体里
+CheatsSection: the rows without a Section, and colours that follow the container	CheatsSection 的行不再套一层 Section，配色跟随容器
+ci: build the pinned base, not upstream's head	CI 改为构建 `.shell-base.txt` 钉住的基座，不再构建上游 HEAD：上游几分钟一提交，追不上，连红四晚都是这个原因
+Base to b8604e3c: the pool model merges into upstream's retire, our window stays (pin, don't chase)	基座移到 b8604e3c：把我们的池模型并在上游的 retire 上，窗口保留（钉住，不追）
