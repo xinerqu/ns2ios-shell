@@ -2999,13 +2999,16 @@ def main():
     # The profile already says this title's shaders are out of reach of this route (needs_mac_shaders, the key
     # supported_list.py marks 暂不支持 from). Refuse before the extraction: the same answer cost one reporter a whole
     # unpack and then a [RED] from shader_split.py that named a folder instead of the reason (issue #3).
-    # Since tools/gamedec.exe runs the game's own decoder on any machine, only LZ5 titles still need the SDK to have
-    # started before the decoder works, which the tool cannot do: those stay marked.
+    # Two kinds carry it. tools/gamedec.exe runs the game's own Oodle decoder on any machine, which covers the archives
+    # shader_split.py opens itself (Trinity packs, PlatinumGames PKZ); the Unreal titles keep it because step_ue_shaders
+    # reads their paks with decode=None, and LZ5 titles because LZ5_decompress_safe needs the SDK started first.
     if one(rows, 'needs_mac_shaders') and not a.skip_oodle_check:
-        die('%s (%s) keeps its shaders in archives compressed with LZ5, unpacked by the copy of that decoder linked\n'
-            '    into the game\'s own code. tools/gamedec.exe runs such a decoder (Oodle ones, on any machine), but this\n'
-            '    one takes its 512 KB working buffer from the game\'s own allocator on every call, and that allocator only\n'
-            '    exists once the game\'s SDK has started -- which a tool cannot do: docs/SUPPORTED.md lists it as 暂不支持.\n'
+        die('%s (%s) keeps its shaders in an archive only the game\'s own decoder unpacks, and this route does not drive\n'
+            '    that decoder for it. tools/gamedec.exe runs one on any machine -- the Oodle archives shader_split.py opens\n'
+            '(Trinity packs, PlatinumGames PKZ) are done that way -- but an Unreal game\'s paks go through step_ue_shaders,\n'
+            '    which reads them with decode=None, and an LZ5 decoder takes its 512 KB working buffer from the game\'s own\n'
+            '    allocator on every call, one that only exists once the game\'s SDK has started: docs/SUPPORTED.md lists this\n'
+            '    title 暂不支持.\n'
             '    If you already have the decoded shader archives from another machine (ue_shaders/ or glslc_capture/\n'
             '    beside the extract folder), --skip-oodle-check packs on and shader_split.py uses them.'
             % (one(rows, 'name', tid), tid))

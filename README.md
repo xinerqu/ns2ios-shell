@@ -222,12 +222,20 @@ that code itself, so an Oodle title packs on Windows and on a Mac alike:
 | Game | Title ID | Where its shaders live | Packs from Windows |
 |---|---|---|---|
 | Bayonetta 3 | `01004A4010FEA000` | PlatinumGames PKZ | yes |
-| FINAL FANTASY RESONANCE | `0100606026F12000` | Unreal ShaderArchive | yes |
-| OCTOPATH TRAVELER 0 | `01005270232F2000` | Unreal ShaderArchive | yes |
 | Pokémon Legends: Z-A | `0100F43008C44000` | Trinity packs (Game Freak) | yes |
+| FINAL FANTASY RESONANCE | `0100606026F12000` | Unreal ShaderArchive (IoStore) | not yet |
+| OCTOPATH TRAVELER 0 | `01005270232F2000` | Unreal ShaderArchive (Oodle in the pak) | not yet |
 | DRAGON QUEST XI S | `01006C300E9F0000` | legacy Unreal pak (LZ5) | not yet |
 
-DQ11S is the one left: it links LZ5 instead of Oodle, and `LZ5_decompress_safe` takes 512 KB of the game's own malloc on
+The two rows that say `yes` are the routes whose archives `shader_split.py` opens itself: it hands each compressed entry to
+`gamedec.exe` and writes the decoded shaders out. The three `not yet` rows are Unreal titles, and the Unreal route
+(`nxn_pack.py step_ue_shaders` → `uepak.py`) reads its paks with `decode=None`: it can undo LZ4 by itself, but IoStore
+shader libraries (RESONANCE) and the Oodle-compressed shaders inside a pak (OCTOPATH 0) ask for the game's own decoder,
+and that route does not drive `gamedec.exe` yet. It stops there with a line naming the game, **before** the rewrite and
+the translation, so nothing half-built comes out. Wiring `uepak.job(decode=…)` to `gamedec.exe` is the work that closes
+both; it is not a rewrite, the parameter is already there.
+
+DQ11S is the last one: it links LZ5 instead of Oodle, and `LZ5_decompress_safe` takes 512 KB of the game's own malloc on
 every call — an allocator that only exists once the game's SDK has started. The Mac host springs that trap by serving LZ5
 only after `nninitStartup`; a tool that never starts the SDK cannot, so that title still carries the mark and the packer
 stops as soon as it has read the title ID, **before it unpacks anything**, saying which game it is and why. It never

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Put needs_mac_shaders back on the LZ5 profiles after a packer sync has dropped it.
+"""Put needs_mac_shaders back on the profiles whose shaders this route cannot decode, after a packer sync has dropped it.
 
 `dm/tools/packer_sync.py --sync` copies upstream's `game.tsv` over this fork's for every file the overlay does not
 list, and upstream has no `needs_mac_shaders` key (it is ours: `supported_list.py` marks those rows 暂不支持 from it).
@@ -24,16 +24,18 @@ import sys
 KEY = b'needs_mac_shaders'
 PROFILES = 'dm/games'
 
-# The shaders sit in compressed archives that only the game own decoder unpacks (shader_split.py oodle(),
-# dm/host/hle_oodle.c). Oodle titles are no longer marked: dm/tools/gamedec runs that decoder on Windows and macOS alike.
-# A profile that still carries the key links LZ5, whose decoder takes 512 KB of the game own malloc on every call -- an
-# allocator that only exists once the SDK has started. This text must equal what the profile carries today, so a sync that
-# drops the key and this script putting it back leave the file byte for byte as it was. supported_list.py reads the key.
-BLOCK = (b'# This one links LZ5, not Oodle: LZ5_decompress_safe takes 512 KB of the game own malloc on every call, and that\n'
-         b'# allocator only exists once the SDK has started, so the decoder returns -1 in a tool that never starts it. The Mac\n'
-         b'# host springs the same trap by serving LZ5 only after nninitStartup. Until gamedec starts enough of the SDK, the row\n'
-         b'# stays marked; supported_list.py marks it from this key.\n'
-         b'needs_mac_shaders\t1\n\n')
+# The shaders sit in a compressed archive that only the game's own decoder unpacks. Oodle titles are marked only when this route does not
+# drive that decoder for them: shader_split.py hands its archives to dm/tools/gamedec (Trinity packs, PlatinumGames PKZ), while the Unreal
+# route (nxn_pack.py step_ue_shaders -> uepak.py) reads its paks with decode=None and stops. LZ5 is the other reason: LZ5_decompress_safe
+# takes 512 KB of the game's own malloc on every call, and that allocator only exists once the SDK has started. This text must equal what the
+# profiles carry today, so a sync that drops the key and this script putting it back leave the file byte for byte as it was.
+BLOCK = (b"# Its shaders sit in an archive only the game's own decoder unpacks, and this route does not drive that decoder for\n"
+         b"# it: Oodle in Trinity packs and PlatinumGames PKZ is handled (shader_split.py hands those entries to\n"
+         b"# tools/gamedec.exe), but these are Unreal's own containers, which step_ue_shaders reads with decode=None, or LZ5,\n"
+         b"# whose decoder takes 512 KB of the game's own malloc -- an allocator that only exists once the SDK has started.\n"
+         b"# Until that route drives gamedec, the row stays marked; supported_list.py marks it from this key.\n"
+         b"needs_mac_shaders\t1\n"
+         b"\n")
 
 
 def git(root, *args):

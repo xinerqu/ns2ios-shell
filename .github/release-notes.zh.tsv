@@ -259,3 +259,8 @@ ci: drop the overlay's trailing slash before cp, so a directory lands as a direc
 revert: drop the 673 files BSD cp flattened into the tree	删掉被摊平错位的 673 个文件（`dm/tools/Guest.cs` 之类），目录回到 `dm/tools/gamedec/` 与 `dm/third_party/ryujinx/src/ARMeilleure/`。
 tools/gamedec: the csproj comment held a double hyphen, and MSBuild refuses the whole file	gamedec 的项目文件注释里写了 `--`，XML 不允许，MSBuild 直接拒载整个文件，Windows 工具那一步因此红了一版。
 tools/gamedec: ship the runtime inside the exe, because ILC cannot compile what ARMeilleure calls by reflection	gamedec 改成自带运行时（约 80 MB）：ARMeilleure 通过反射调用运行期才确定的方法，AOT 编译不出来，13 MB 的 AOT 版一遇到游戏里的间接调用就报「no code was generated」。
+packer: --skip-oodle-check no longer claims Oodle cannot be packed	打包器界面：这个勾选项过去写着「没有 Oodle 通路」，现在 Oodle 已经由 tools/gamedec.exe 在本机解开，文案改成只讲还解不开的那两类（LZ5、以及 Unreal 包里的 Oodle），中文英文一起换。
+packer: the window keeps a build newer than the released one	打包器界面：自己这份 exe 比发布页新时不再被「检查更新」换掉。判断依据是 PE 头里的构建时间戳，不是版本号。
+nometal_run: the answer to `xcrun -f metal` is a path, not a list	nometal_run：装了 Apple Metal 工具链的 Windows 机器上，`xcrun -f metal` 那条分支把路径当成列表拼字符串，import 期就 TypeError，于是每个包在翻译着色器前就死。只装一个 .exe 的常见装法撞不到，装完整工具链的必撞。
+repo: the 151 files a Windows checkout rewrote inside the object database	仓库：151 个二进制文件（148 个 pso_manifest.tsv.gz，加 u32 夹具、spirv-cross、nx_extract）被 Windows 检出按 CRLF 改写过，又原样提交进了对象库。宝可梦 Z-A 打包时 `gzip.BadGzipFile: CRC check failed` 就是这个。已按上游的字节全部还原，并新增 `.gitattributes`（`* -text`）与第六道守卫 `check_binary_files.py` 防复发。
+release notes: the eight rows this week's commits were missing	更新说明：补上本周八个提交缺的中文行。

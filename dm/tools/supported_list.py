@@ -100,12 +100,14 @@ def render_md(games):
          '- **内存**：iOS 给不带 entitlement 的应用约 3.4 GB；本项目的壳在构建时已请求提高上限，'
          '侧载工具保留该权限后可用到 6–8 GB。',
          '- 表内是本仓库带参数、并且打包器跟随其快照验证过的游戏。**不在表内**的游戏，打包器会尝试从上游取它的参数并尽力打包（未经本仓库验证，可能跑不起来），不会产出半成品 IPA。',
-         '- **标着「暂不支持」的游戏**：着色器压在 Oodle / LZ5 容器里（Trinity 包、PlatinumGames PKZ、旧式 Unreal pak），'
-         '只有游戏自己的解码器能解，而那段代码是 Switch 的 arm64 机器码。**打包器现在用 `tools/gamedec.exe` 跑它**'
-         '（ARMeilleure 解释执行，`--tools` 指向工具目录即可），所以 Oodle 那几款已经在表里正常打包，Windows 和 macOS 都行；'
-         '仍标着这个的是 LZ5：`LZ5_decompress_safe` 每次从游戏自己的 malloc 取 512 KB，而那个分配器要 SDK 启动后才存在，'
-         '工具还没把 SDK 起到那一步。标着的会被打包器在拆着色器那步停下并说明，不会产出装上去却画不出东西的半成品。'
-         '详见 README 的「现在打不了的游戏」。'
+         '- **标着「暂不支持」的游戏**：着色器压在 Oodle / LZ5 容器里（Trinity 包、PlatinumGames PKZ、Unreal 的 pak 或 IoStore、'
+         '旧式 Unreal pak），只有游戏自己的解码器能解，而那段代码是 Switch 的 arm64 机器码。**打包器现在用 `tools/gamedec.exe` 跑它**'
+         '（ARMeilleure 解释执行，`--tools` 指向工具目录即可）：Trinity 包（宝可梦 Z-A）和 PlatinumGames PKZ（猎天使魔女 3）'
+         '已经在表里正常打包，Windows 和 macOS 都行。仍标着这个的有两种：其一，Unreal 那两款（FF RESONANCE、歧路旅人 0），'
+         '它们的着色器在 Unreal 的归档里，而拆 Unreal 归档的那条路还没把 gamedec.exe 接进去；其二，LZ5：'
+         '`LZ5_decompress_safe` 每次从游戏自己的 malloc 取 512 KB，而那个分配器要 SDK 启动后才存在，工具还没把 SDK 起到那一步。'
+         '标着的会被打包器在拆着色器那步停下并说明，不会产出装上去却画不出东西的半成品。'
+         '详见 README 的「要用游戏自己的解码器的游戏」。'
          + ('' if any('暂不支持' in g['features'] for g in games) else '（当前没有。）'),
          '- **标着「暂不支持（多程序合集）」的游戏**：一个应用里装了多个程序（《超级马力欧 3D 收藏集》= 启动器 + 马力欧 64 +'
          ' 阳光；银河那一版是 32 位 ARM，Mac 上也跑不了）。上游的做法是把每个程序的参数编成一张表，启动器用'

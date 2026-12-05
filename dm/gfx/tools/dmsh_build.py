@@ -460,8 +460,13 @@ def ps_libraries(key, msl, full, bindings):
             try: os.unlink(u)
             except FileNotFoundError: pass
         drop(*{'_bx', '_bf'} - set(names))
+        # Whether the typed-output entry point really lives in a side library of its own. It does on the route that cuts one, and it does not on the
+        # route without Apple's compiler, whose one library holds it too (nometal_run.split_into_one_library writes <key>_b and removes <key>_bx).
+        # The host reads this to know which library to look in; claiming a side library that is not there made every integer render target fail on a
+        # package made on Windows ("its typed-output entry point is not usable ... (no side library)", 2026-12-06, Pokémon Legends: Z-A).
+        u_side = bool(typed) and bool(names) and '_bx' in names and all(os.path.isfile(os.path.join(d, key + '_bx.metallib')) for _, d in targets)
         SIDE_STATS['generated'] += bool(side - typed); BF_STATS['generated'] += bool(fetch)
-        return {**{f: {'entries': info[f]} for f in ('alpha', 'logic') if src and side and info[f]}, **({'fetch': fetch} if fetch else {}), **({'entry_u_side': True} if typed else {})}
+        return {**{f: {'entries': info[f]} for f in ('alpha', 'logic') if src and side and info[f]}, **({'fetch': fetch} if fetch else {}), **({'entry_u_side': True} if u_side else {})}
     SIDE_STATS['not generated'] += not src
     drop('_bx', '_bf')
     for t, d in targets: MTL.compile(t, msl, os.path.join(d, key + '_b.metallib'))

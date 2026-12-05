@@ -18,6 +18,13 @@ shader_versions	v327680
 # ---- Files ----
 # subsdk0 is NintendoSDK_movie (main imports from it)
 modules	main subsdk0 sdk
+# Its shaders sit in an archive only the game's own decoder unpacks, and this route does not drive that decoder for
+# it: Oodle in Trinity packs and PlatinumGames PKZ is handled (shader_split.py hands those entries to
+# tools/gamedec.exe), but these are Unreal's own containers, which step_ue_shaders reads with decode=None, or LZ5,
+# whose decoder takes 512 KB of the game's own malloc -- an allocator that only exists once the SDK has started.
+# Until that route drives gamedec, the row stays marked; supported_list.py marks it from this key.
+needs_mac_shaders	1
+
 romfs_marker	Octopath_Traveler0/Content/Paks/pakchunk0-Switch.pak
 zip_store	.awb:.pak:.ttf:.txt:.usm:.metallib
 

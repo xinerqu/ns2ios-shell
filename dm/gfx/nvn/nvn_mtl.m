@@ -9691,7 +9691,10 @@ static void shmap_load_tables(NSString *shmap_path, NSString *msl_dir, NSString 
     // the one the host runs -- "built for game 0100B8E016F76000, not 0100B8E016F76000" in a 2026-12-05 log -- and
     // c1_full.tsv was refused with it: every c1 got its own 64 KiB on a package made on Windows. Strip it here.
     if (!st_inputs) MLOG("[RED] %sshader library %s has no stamp (inputs.tsv): no full dmsh_build.py run made it as it is, so c1_full.tsv and cb_extent.tsv are not taken", is_sib ? "sibling " : "", msl_dir.UTF8String);
-    else if (st_game && want_game && ![st_game isEqual:want_game]) MLOG("[RED] %sshader library %s was built for game %s, not %s", is_sib ? "sibling " : "", msl_dir.UTF8String, st_game.UTF8String, want_game.UTF8String);
+    // A title ID is hex, so its case means nothing: the profile directory names it in whatever case the packer derived it with (the NSP script's
+    // npdm_program_id formats it lower case, this host gets it from the app's Info.plist upper case), and comparing them exactly refused the tables
+    // of every package made on Windows -- "built for game 0100f43008c44000, not 0100F43008C44000" in a 2026-12-06 log, after which every c1 got its own 64 KiB.
+    else if (st_game && want_game && [st_game caseInsensitiveCompare:want_game] != NSOrderedSame) MLOG("[RED] %sshader library %s was built for game %s, not %s", is_sib ? "sibling " : "", msl_dir.UTF8String, st_game.UTF8String, want_game.UTF8String);
     else MLOG("%sshader library stamp: game %s, inputs %s", is_sib ? "sibling " : "", st_game.UTF8String, st_inputs.UTF8String);
     NSString *cp = [[shmap_path stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"c1_full.tsv"];   // Same directory as the mapping table (Mac: dm/games/<id>; iOS: dm/ inside the App, copied along by build_ipa.sh)
     NSString *ct = cp ? [NSString stringWithContentsOfFile:cp encoding:NSUTF8StringEncoding error:nil] : nil;
@@ -10413,6 +10416,8 @@ static NvShader *shader_load_z(NSString *pc, int stage, int layer, int zero, uin
     if (stage == 1) o->has_logic = [j[@"logic"] isKindOfClass:[NSDictionary class]];
     // 只有真需要侧入口的着色器才留着库：别的路径永远问不到它，而库被函数引用着就释放不掉。Mac 的包里 at_fn 先找到 <key>_bx，轮不到这里。
     // Only a shader that needs one keeps the library: nothing else would ever ask for it. On a Mac's package at_fn finds <key>_bx first.
+    // A typed-output entry point is the third thing a side library holds, so it keeps the library too (typed_fn falls back to it); the entry point
+    // is only known below, which is where that line sits.
     if (o->has_alpha || o->has_logic) o->blib = lib;
     // A function that declares function constants cannot go into a pipeline until it is specialized, even when every constant is optional. SPIRV-Cross declares one for shaders that read a
     // texel buffer (spvLinearTextureAlignmentOverride, used only through is_function_constant_defined; one of Pokémon Legends: Z-A's imgui pixel shaders, 2bd5037003980716): an empty set of
@@ -10429,7 +10434,10 @@ static NvShader *shader_load_z(NSString *pc, int stage, int layer, int zero, uin
     }
     if (stage == 1 && [j[@"entry_u"] isKindOfClass:NSString.class]) { o->u_name = j[@"entry_u"]; o->u_side = [j[@"entry_u_side"] boolValue];   // in the side library: looked up when a pipeline takes it (typed_fn)
         o->u_alpha = [j[@"entry_u_alpha"] boolValue]; o->u_logic = [j[@"entry_u_logic"] boolValue]; o->u_dual = [j[@"entry_u_dual"] boolValue]; o->u_depth = [j[@"entry_u_depth"] boolValue];
-        if (!o->u_side) { o->ulib = lib; o->ulib_state = 1; if (![lib newFunctionWithName:o->u_name]) { MLOG("[RED] shader %s: no typed-output entry point %s in its library", pc.UTF8String, o->u_name.UTF8String); o->u_name = nil; } } }
+        if (!o->u_side) { o->ulib = lib; o->ulib_state = 1; if (![lib newFunctionWithName:o->u_name]) { MLOG("[RED] shader %s: no typed-output entry point %s in its library", pc.UTF8String, o->u_name.UTF8String); o->u_name = nil; } }
+        // The typed-output entry point is the third thing a side library holds (with the alpha test and the logic operation), so a package without
+        // one needs this library kept for it too: typed_fn falls back to it, as at_fn and lo_fn already do.
+        if (o->u_name) o->blib = lib; }
     if (o->rf.nb) {
         o->ae = [o->fn newArgumentEncoderWithBufferIndex:o->rf.abi];
         int max_aid = -1;
@@ -13668,6 +13676,8 @@ static id<MTLFunction> typed_fn(NvShader *fs, uint32_t cls, int at, int lo, int 
         NSError *e = nil; const char *why = NULL;
         if (!fs->ulib_state) { id<MTLLibrary> lib = bx_lib(fs, &e); os_unfair_lock_lock(&g_u_lock); int first = !fs->ulib_state; if (first) { fs->ulib = lib; fs->ulib_state = lib ? 1 : 2; } os_unfair_lock_unlock(&g_u_lock);
             static _Atomic int n; int k = first && lib ? atomic_fetch_add(&n, 1) + 1 : 0; if (k && (k <= 3 || !(k & (k - 1)))) MLOG("typed outputs: side library of %s loaded for target classes 0x%x%s%s (%d shaders so far)", fs->key, cls, du ? " (dual-source)" : "", nd ? " (no depth)" : "", k); }
+        if (!fs->ulib && fs->blib) {   // no side library: the package came from a machine without Apple's compiler, whose one library holds this entry point too (nometal_run.py, as at_fn and lo_fn)
+            os_unfair_lock_lock(&g_u_lock); fs->ulib = fs->blib; fs->ulib_state = 1; os_unfair_lock_unlock(&g_u_lock); e = nil; }
         if (!fs->ulib) why = "no side library";
         else if (!(f = side_spec(fs->ulib, fs->u_name, cls, at, lo, du, nd, lo ? targets : 0, &e))) why = "it did not specialize";
         else if (!fn_args_match(fs, f)) why = "its argument buffer differs from the base library's";
