@@ -251,3 +251,11 @@ Launcher: restore the Advanced nav and memory boxes the cheats line had displace
 CheatsSection: the rows without a Section, and colours that follow the container	CheatsSection 的行不再套一层 Section，配色跟随容器
 ci: build the pinned base, not upstream's head	CI 改为构建 `.shell-base.txt` 钉住的基座，不再构建上游 HEAD：上游几分钟一提交，追不上，连红四晚都是这个原因
 Base to b8604e3c: the pool model merges into upstream's retire, our window stays (pin, don't chase)	基座移到 b8604e3c：把我们的池模型并在上游的 retire 上，窗口保留（钉住，不追）
+scripts/verify: the four local guards in one command, and the rows the notes were missing	一条命令跑完四道本地守卫（preflight、check_tree、check_reference_calls、check_workflow_shell），一张表看完；顺带补上 0051 以来漏译的 19 行说明。
+nvn/pool: the wired-byte walk shifts by BIG_IDX too, and a check for that class of miss	统计 wired 字节的那段也按 BIG_IDX 移位了：改了常量却漏改使用点，编译和守卫都看不出来，所以加了第五条自检盯着这一类。
+tools/gamedec: run the game's own Oodle decoder here, so Oodle titles pack without a Mac	新增 tools/gamedec：用 ARMeilleure 在本机跑游戏自己的 Oodle 解码函数，猎天使魔女 3、歧路旅人 0、FF 共鸣、宝可梦传说 Z-A 这四款不再需要 Mac 打包。
+tools/gamedec: root the vendored assemblies, because ARMeilleure finds its callees by name	给 gamedec 引用到的四个程序集整体加根：ARMeilleure 有 276 处按名字取方法，裁剪器看不见这些名字。
+ci: drop the overlay's trailing slash before cp, so a directory lands as a directory	组装壳的时候先去掉登记表路径末尾的斜杠：macOS 的 cp 遇到带斜杠的目录会把内容摊平到上一层，上一版因此有 673 个文件错位。
+revert: drop the 673 files BSD cp flattened into the tree	删掉被摊平错位的 673 个文件（`dm/tools/Guest.cs` 之类），目录回到 `dm/tools/gamedec/` 与 `dm/third_party/ryujinx/src/ARMeilleure/`。
+tools/gamedec: the csproj comment held a double hyphen, and MSBuild refuses the whole file	gamedec 的项目文件注释里写了 `--`，XML 不允许，MSBuild 直接拒载整个文件，Windows 工具那一步因此红了一版。
+tools/gamedec: ship the runtime inside the exe, because ILC cannot compile what ARMeilleure calls by reflection	gamedec 改成自带运行时（约 80 MB）：ARMeilleure 通过反射调用运行期才确定的方法，AOT 编译不出来，13 MB 的 AOT 版一遇到游戏里的间接调用就报「no code was generated」。
