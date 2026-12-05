@@ -5134,7 +5134,10 @@ static size_t up_slot_block_size(size_t demand) {
 
 // Idle trimming defaults to 2000 ms on small working-set devices (< 6 GB: 8 GB Macs/iPhones, M1 iPads) and 0 elsewhere.
 // An explicit DM_NVN_UPLOAD_IDLE_MS overrides the default; an explicit 0 disables trimming while still reporting the cache for A/B runs.
-static uint64_t up_idle_default_ms(uint64_t working_set) { return small_working_set(working_set) ? 2000ull : 0ull; }
+// Eight seconds on a small working set, off on a big one: this fork trims less often than upstream's two
+// seconds. The 2026-12-05 crash landed right after one of these trims freed 93 textures (18 MB), and the trim
+// is the only texture-releasing path whose timing changed with this base move; DM_UP_IDLE_MS still overrides it.
+static uint64_t up_idle_default_ms(uint64_t working_set) { return small_working_set(working_set) ? 8000ull : 0ull; }
 static int g_up_idle_report;
 static uint64_t up_idle_period(void) {
     static int64_t ns = -1;
