@@ -250,6 +250,14 @@ Every one of these was macOS-only code that had never run elsewhere:
 
 ## Self-checks worth keeping
 
+- `scripts/verify_local.py` runs the local guards in one table and prints one verdict: `preflight` (every patch
+  applies to `.shell-base.txt` and reproduces this tree byte for byte), `check_tree` (every difference from an
+  upstream checkout is declared), `check_reference_calls`, `check_workflow_shell`, and `check_pool_stride`. The
+  first four compare this tree with upstream's; the last one is about an invariant that is ours alone, and it
+  exists because of a real bug: this fork makes a large pool's stride 2 MB (`BIG_IDX 21`, `BIG_MIN 4 MB`) where
+  upstream's is 16 MB, and `pool_wired_bytes_locked` in `dm/gfx/nvn/nvn_mtl.m` kept shifting by the literal `24`
+  — it compiled, it passed every guard that compares with upstream, and it counted wired bytes in the wrong
+  stride. A change to a constant is not done until every use of it is a use of it.
 - `shell_build.sh` refuses to publish if the app carries `romfs/`, `msl/`, `aoc/`, module image sections, or any file over
   8 MB outside `dm/font`.
 - The packer compares the NSO build ID of `ExeFS/main` and `sdk` against the profile, and the split shader tables against the

@@ -2012,8 +2012,8 @@ static uint64_t pool_wired_bytes_locked(uintptr_t lo, uintptr_t hi) {
         int b = g_nbig ? big_of(cur) : -1;
         if (b >= 0) {
             const big_pool *bp = &g_big[b];
-            int q = bp->full ? bp->full - 1 : bp->chunk[(cur - bp->a) >> 24] - 1;
-            uintptr_t step_end = bp->full ? bp->hi : MIN(bp->hi, bp->a + ((((cur - bp->a) >> 24) + 1) << 24));
+            int q = bp->full ? bp->full - 1 : bp->chunk[(cur - bp->a) >> BIG_IDX] - 1;
+            uintptr_t step_end = bp->full ? bp->hi : MIN(bp->hi, bp->a + ((((cur - bp->a) >> BIG_IDX) + 1) << BIG_IDX));
             uintptr_t seg_hi = MIN(hi, step_end);
             if (q >= 0 && g_pools[q].res) wired += seg_hi - cur;
             cur = seg_hi > cur ? seg_hi : hi;

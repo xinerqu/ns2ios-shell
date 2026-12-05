@@ -92,7 +92,8 @@
 ! scripts/check_reference_calls.py
 ! scripts/check_workflow_shell.py
 ! scripts/check_tree.py
-! scripts/verify_local.py                 # runs the four guards (preflight, check_tree, check_reference_calls, check_workflow_shell) as one table
+! scripts/verify_local.py                 # runs the local guards (preflight, check_tree, check_reference_calls, check_workflow_shell, check_pool_stride) as one table
+! scripts/check_pool_stride.py            # a big-pool offset shifts by BIG_IDX, not the literal 24: our own invariant, which the upstream-comparing guards cannot see
 ! scripts/restore_mac_shader_marks.py
 ! scripts/basemove
 ! scripts/tests

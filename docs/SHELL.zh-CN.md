@@ -210,6 +210,12 @@ title ID 取自 `main.npdm` 里的 program ID（dump 没有 ticket 可读），�
 
 ## 值得保留的自检
 
+- `scripts/verify_local.py` 一条命令跑完本地守卫并只给一个结论：`preflight`（每个补丁都能打到 `.shell-base.txt`
+  指的那一版上，并逐字节复现本树）、`check_tree`（与上游检出的每一处差异都已登记）、`check_reference_calls`、
+  `check_workflow_shell`、`check_pool_stride`。前四条比的是「本树与上游差多少」；最后一条管的是只属于我们自己的
+  不变量，它存在是因为一个真实缺陷：本仓把大 pool 的步长做成 2 MB（`BIG_IDX 21`、`BIG_MIN 4 MB`），上游是 16 MB，
+  而 `dm/gfx/nvn/nvn_mtl.m` 的 `pool_wired_bytes_locked` 里仍按字面量 `24` 移位——编译通过、四条守卫全绿，
+  数出来的 wired 字节却按错的步长累加。**改一个常量，在它的每一处使用都改完之前都不算改完。**
 - `shell_build.sh` 若发现 app 里带 `romfs/`、`msl/`、`aoc/`、模块映像节，或 `dm/font` 之外有超过 8 MB 的文件，就拒绝发布。
 - 打包器把 `ExeFS/main`、`sdk` 的 NSO build ID 与 profile 比对，并把拆出的着色器表与 profile 逐字节比对。版本不对时当场停下，
   而不是产出一个在手机上才炸的 IPA。

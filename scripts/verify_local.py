@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the four local guards that say whether this tree is still a consistent shell, in one go.
+"""Run the local guards that say whether this tree is still a consistent shell, in one go.
 
 The point is the one line at the end. Each guard answers a different question, and each one fails
 only on something that is actually wrong, so a red line here is never noise:
@@ -14,9 +14,13 @@ only on something that is actually wrong, so a red line here is never noise:
                  explained. Catches "upstream grew a flag and the packer silently ignores it".
   check_shell    `bash -n` on every `run: |` block in `.github/workflows/shell.yml`: a quoting
                  slip is caught here instead of on the runner, fifteen minutes in.
+  check_stride   a big-pool offset shifts by BIG_IDX, never the literal 24 the stride used to be.
+                 The guards above compare this tree with upstream's and are blind to an invariant
+                 that is ours alone: this one caught a chunk lookup still on 16 MB after the
+                 stride became 2 MB, which compiled and passed every other guard.
 
 `python scripts/verify_local.py` from the fork root, or from anywhere (it finds its own root).
-`--quiet` prints only the table. Exit is 0 only if all four pass.
+`--quiet` prints only the table. Exit is 0 only if all of them pass.
 
 What this does NOT answer: whether a game actually runs. That is the packer and a device, and no
 check on this machine can stand in for it. `dm/tools/supported_list.py --tsv` says which games
@@ -82,6 +86,11 @@ def summarize_shell(lines):
     return tail, [l.strip() for l in lines if l.strip() != tail and 'syntax' in l.lower() and 'error' in l.lower()]
 
 
+def summarize_stride(lines):
+    tail = lines[-1].strip() if lines else '?'
+    return tail, [l.strip() for l in lines[:-1] if 'not on BIG_IDX' in l]
+
+
 def main(argv):
     quiet = '--quiet' in argv
     sha = base_sha()
@@ -97,6 +106,7 @@ def main(argv):
     checks.append(('check_tree', [str(HERE / 'check_tree.py'), str(FORK), str(UP)], FORK, summarize_tree))
     checks.append(('check_calls', [str(HERE / 'check_reference_calls.py'), str(FORK), str(UP)], FORK, summarize_calls))
     checks.append(('check_shell', [str(HERE / 'check_workflow_shell.py')], FORK, summarize_shell))
+    checks.append(('check_stride', [str(HERE / 'check_pool_stride.py')], FORK, summarize_stride))
 
     rows = []
     for name, args, cwd, summ in checks:
@@ -121,7 +131,7 @@ def main(argv):
         print('NOT READY: %s' % ', '.join(problems))
         print('Do not push this: CI would fail in Assemble or the shell would ship a change nobody declared.')
         return 1
-    print('READY: the four guards agree with this tree.')
+    print('READY: the guards agree with this tree.')
     print('Next: the shell and a packer, then a game on the phone -- nothing here proves that.')
     return 0
 
