@@ -12,8 +12,17 @@
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>gamedec</AssemblyName>
-    <!-- A native executable (NativeAOT): the packing machine has no .NET runtime. -->
-    <PublishAot>true</PublishAot>
+    <!-- Self-contained, single file: the packing machine has no .NET runtime, so the runtime travels inside the exe.
+         Not NativeAOT: ARMeilleure reaches its translate-time helpers through `MethodInfo` (`context.Call(typeof(NativeInterface)
+         .GetMethod(...))` in Translation/TranslatorStubs.cs and Translation/Delegates.cs) and invokes them, and ILC cannot
+         compile a method it only learns about at run time, so the AOT exe dies on the first guest indirect call with
+         "This object cannot be invoked because no code was generated for it: NativeInterface.GetFunctionAddress".
+         Rooting the assemblies (below) keeps the metadata, not the code. The bundled runtime costs about 65 MB of exe and
+         makes every one of those calls work; measured on a real title: 13.4 MB AOT vs 79.6 MB with the runtime, and only
+         the latter decodes. -->
+    <PublishAot>false</PublishAot>
+    <SelfContained>true</SelfContained>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <InvariantGlobalization>true</InvariantGlobalization>
     <RyuSrc Condition="'$(RyuSrc)' == ''">$(MSBuildThisFileDirectory)../../third_party/ryujinx</RyuSrc>
   </PropertyGroup>

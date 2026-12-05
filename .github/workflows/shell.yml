@@ -144,7 +144,8 @@ jobs:
         run: dotnet publish dm/gfx/tools/dmsh_xlate -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o out/dmsh_xlate
 
       # The game's own Oodle/LZ5 decoder, run by ARMeilleure (dm/tools/gamedec): the Mac host's job, done from the
-      # game's own ARM64 code on any machine. NativeAOT like the other two, because a packing machine has no .NET.
+      # game's own ARM64 code on any machine. Self-contained, not NativeAOT: ARMeilleure calls translate-time helpers
+      # through MethodInfo, which ILC cannot compile ahead of time (the csproj comment has the measurement).
       - name: Build gamedec
         run: dotnet publish dm/tools/gamedec -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o out/gamedec
 
