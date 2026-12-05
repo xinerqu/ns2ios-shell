@@ -1806,11 +1806,11 @@ def ue_shader_dirs(dirs):
 
 
 # Why an Unreal game's shaders cannot be decoded here, in the words the rest of this route uses for Oodle.
-UE_MAC_WHY = ('    Its decoder is the copy linked into the game\'s own code, which this packer runs inside the Mac host\n'
-              '    (dm/host/hle_oodle.c) -- and that needs a Mac with Apple silicon, since it executes the game\'s ARM64\n'
-              '    modules. This route drives the Windows executables in tools/ and has no such host to borrow it from.\n'
+UE_MAC_WHY = ('    Its decoder is the copy linked into the game\'s own code. The shader split hands those archives to\n'
+              '    tools/gamedec.exe, which runs that decoder on this machine (dm/tools/gamedec) -- but this Unreal\n'
+              '    route builds its own job file instead and has no such tool wired in yet, so it stops here.\n'
               '    --skip-oodle-check packs on and stops at the shader step as before, so a ue_shaders/ folder already\n'
-              '    decoded by such a run is used without being made again.')
+              '    decoded by a shader-split run (or on a Mac) is used without being made again.')
 
 
 def step_ue_shaders(dirs, work, skip_check):
@@ -1819,8 +1819,9 @@ def step_ue_shaders(dirs, work, skip_check):
     Unreal Engine 4.26 and later compress the shaders in those archives with LZ4, and uepak.py decodes that itself (the
     docstring of decode_ue_shaders says so: "such a game needs no host run"), so the Windows route can do it too -- it just
     never did, and an LZ4 title stopped at shader_split with "there are no decoded shader code archives" (issue #15,
-    Pikmin 4). Oodle-compressed shaders and Unreal Engine 5's IoStore shader libraries do need the game's own decoder in the
-    Mac host: those are refused here, before the rewrite and the translation rather than after them.
+    Pikmin 4). Oodle-compressed shaders and Unreal Engine 5's IoStore shader libraries do need the game's own decoder,
+    which this route does not drive (tools/gamedec.exe does, but only shader_split.py calls it): those are refused here,
+    before the rewrite and the translation rather than after them.
 
     A folder whose stamp matches its paks and containers is reused, with decode_ue_shaders' own stamp format, so archives
     decoded by an earlier run (or on a Mac) are never made twice.
@@ -2877,8 +2878,9 @@ def main():
     ap.add_argument('--nup', default='',
                     help='the .nup to pack when the folder holds more than one (a .nup needs no prod.keys)')
     ap.add_argument('--skip-oodle-check', action='store_true',
-                    help='do not stop early for a game whose shaders sit in Oodle- or LZ5-compressed archives (it then stops '
-                         'at the shader step instead). Only useful when the scan is wrong about your files')
+                    help='do not stop early for a game whose shaders this route cannot decode (LZ5, or Oodle inside Unreal '
+                         'paks; Oodle-compressed RomFS archives are decoded by tools/gamedec.exe and need no flag). It then '
+                         'stops at the shader step instead. Only useful when the scan is wrong about your files')
     ap.add_argument('--capture-gl', default='', help='boot the game in the Mac host and capture the GLSL it assembles at run time, then stop (macOS, Apple silicon)')
     ap.add_argument('--vk-capture', default='', metavar='FOLDER',
                     help="a Vulkan game's captured SPIR-V (<key>.spv, which DM_VK_CAPTURE writes on the phone) for a game "
