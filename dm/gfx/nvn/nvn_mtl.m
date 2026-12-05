@@ -9680,15 +9680,19 @@ static void shmap_load_tables(NSString *shmap_path, NSString *msl_dir, NSString 
     NSData *stamp_data = msl_data([NSString stringWithFormat:@"%@/inputs.tsv", msl_dir]);
     NSString *stamp = stamp_data ? [[NSString alloc] initWithData:stamp_data encoding:NSUTF8StringEncoding] : nil, *st_game = nil, *st_inputs = nil;
     for (NSString *ln in [stamp componentsSeparatedByString:@"\n"]) {
-        NSArray *c = [ln componentsSeparatedByString:@"\t"];
+        NSArray *c = [[ln stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] componentsSeparatedByString:@"\t"];
         if (c.count == 2 && [c[0] isEqual:@"game"]) st_game = c[1]; else if (c.count == 2 && [c[0] isEqual:@"inputs"]) st_inputs = c[1];
     }
+    // dmsh_build.py writes these files with Python's text mode, which ends every line with CRLF on the Windows packing
+    // machine. Splitting on the newline alone leaves the carriage return on the last field, so the game id never equalled
+    // the one the host runs -- "built for game 0100B8E016F76000, not 0100B8E016F76000" in a 2026-12-05 log -- and
+    // c1_full.tsv was refused with it: every c1 got its own 64 KiB on a package made on Windows. Strip it here.
     if (!st_inputs) MLOG("[RED] %sshader library %s has no stamp (inputs.tsv): no full dmsh_build.py run made it as it is, so c1_full.tsv and cb_extent.tsv are not taken", is_sib ? "sibling " : "", msl_dir.UTF8String);
     else if (st_game && want_game && ![st_game isEqual:want_game]) MLOG("[RED] %sshader library %s was built for game %s, not %s", is_sib ? "sibling " : "", msl_dir.UTF8String, st_game.UTF8String, want_game.UTF8String);
     else MLOG("%sshader library stamp: game %s, inputs %s", is_sib ? "sibling " : "", st_game.UTF8String, st_inputs.UTF8String);
     NSString *cp = [[shmap_path stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"c1_full.tsv"];   // Same directory as the mapping table (Mac: dm/games/<id>; iOS: dm/ inside the App, copied along by build_ipa.sh)
     NSString *ct = cp ? [NSString stringWithContentsOfFile:cp encoding:NSUTF8StringEncoding error:nil] : nil;
-    NSString *head = ct ? [[ct componentsSeparatedByString:@"\n"] firstObject] : nil;
+    NSString *head = ct ? [[[ct componentsSeparatedByString:@"\n"] firstObject] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] : nil;
     NSString *want = [NSString stringWithFormat:@"# chain b-%s inputs %@", DM_CHAIN, st_inputs ?: @"-"];   // a library without a stamp matches no table
     if (!table_head_ok(head, want)) {
         MLOG("[RED] %sc1_full.tsv is stale or missing (its header must name this library's chain and inputs; a full dmsh_build.py run makes it); every c1 gets its own 64 KiB", is_sib ? "sibling " : "");
@@ -9700,7 +9704,7 @@ static void shmap_load_tables(NSString *shmap_path, NSString *msl_dir, NSString 
     {   // cb_extent.tsv (tools/cb_extent.py), beside c1_full.tsv: without it a uniform block updated in part inside a pass is copied whole, up to 64 KB (ubp_get)
         NSString *xp = [[shmap_path stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"cb_extent.tsv"];
         NSString *xt = [NSString stringWithContentsOfFile:xp encoding:NSUTF8StringEncoding error:nil];
-        NSString *xh = xt ? [[xt componentsSeparatedByString:@"\n"] firstObject] : nil;
+        NSString *xh = xt ? [[[xt componentsSeparatedByString:@"\n"] firstObject] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] : nil;
         if (!table_head_ok(xh, want)) MLOG("%scb_extent.tsv is stale or missing: uniform reads are taken to reach the whole binding", is_sib ? "sibling " : "");
         else { NSMutableDictionary *d = [NSMutableDictionary dictionary];
             for (NSString *line in [xt componentsSeparatedByString:@"\n"]) { if (!line.length || [line hasPrefix:@"#"]) continue;
