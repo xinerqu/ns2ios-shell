@@ -451,8 +451,12 @@ def _shim(args, *a, **k):
             # With the tools installed, name the real executable: upstream's ios_metal.py resolves metal/metallib
             # this way and then runs it through subprocess.Popen, which this shim does not intercept -- answering
             # 'xcrun' made Popen look for an xcrun that exists only as this wrapper and fail with WinError 2 (2026-12-05).
+            # _exe returns [path] (an argv prefix: the tools are one file each), and what goes out here is a line of text
+            # naming that file -- so the [0]. Without it this expression is a list plus a str, a TypeError thrown while
+            # dmsh_build.py is still importing its chain, and it stops every pack on a machine with Apple's tools
+            # installed (2026-12-06; the branch is only reached when they are, which is why CI never saw it).
             t = tools()
-            if t: return _done(args, enc((t['metallib'] if 'metallib' in c else t['metal']) + '\n'))
+            if t: return _done(args, enc((t['metallib'] if 'metallib' in c else t['metal'])[0] + '\n'))
             return _done(args, enc('xcrun\n'))
         if c[0] == 'xcrun' and '--show-sdk-path' in c: return _done(args, enc('/nometal_run/iPhoneOS.sdk\n'))
         if c[0] == 'xcrun' and '--show-sdk-version' in c: return _done(args, enc('26.0\n'))
