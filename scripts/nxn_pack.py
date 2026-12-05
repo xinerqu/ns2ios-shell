@@ -1648,9 +1648,10 @@ def oodle_cache_key(game, mods):
 def oodle_archives(game, mods, tid):
     """The reasons this extraction keeps its shaders where only the game's own Oodle decoder reaches them, or {}.
 
-    Two of profile_guess.build_sources' answers name archives the shader split reads through that decoder running in the
-    Mac host (dm/host/hle_oodle.c, DM_OODLE_SERVE): Trinity packs, PlatinumGames PKZ and Game Freak GFPAK archives with
-    Oodle Kraken entries (oodle_packs), and Unreal legacy paks with the shaders inline (ue_legacy, LZ5). Until now they
+    Two of profile_guess.build_sources' answers name archives the shader split reads through that decoder, which
+    shader_split.py runs as tools/gamedec.exe on any machine (the Mac host's DM_OODLE_SERVE mode is the other way): Trinity
+    packs, PlatinumGames PKZ and Game Freak GFPAK archives with Oodle Kraken entries (oodle_packs), and Unreal legacy paks
+    with the shaders inline (ue_legacy, LZ5). Until now they
     were only met at the shader step, after the extraction and a rewrite of main and sdk -- minutes of work for an answer
     the file headers already hold. The scan is upstream's own (checked against every profile), reads headers only, and
     costs one walk of the RomFS. The other answers are left to their own messages: ue_decode is handled by
@@ -3001,12 +3002,12 @@ def main():
     # Since tools/gamedec.exe runs the game's own decoder on any machine, only LZ5 titles still need the SDK to have
     # started before the decoder works, which the tool cannot do: those stay marked.
     if one(rows, 'needs_mac_shaders') and not a.skip_oodle_check:
-        die('%s (%s) keeps its shaders where only its own decoder reaches them: in archives compressed with Oodle or LZ5,\n'
-            '    unpacked by the copy of that decoder linked into the game\'s own code. gamedec.exe (the release\'s tools)\n'
-            '    runs that decoder, but this title\'s decoder needs the game\'s SDK to have started first, which a tool\n'
-            '    cannot do: docs/SUPPORTED.md lists it as 暂不支持.\n'
-            '    If you already have the decoded shader archives from a Mac run (ue_shaders/ or glslc_capture/ beside the\n'
-            '    extract folder), --skip-oodle-check packs on and shader_split.py uses them.'
+        die('%s (%s) keeps its shaders in archives compressed with LZ5, unpacked by the copy of that decoder linked\n'
+            '    into the game\'s own code. tools/gamedec.exe runs such a decoder (Oodle ones, on any machine), but this\n'
+            '    one takes its 512 KB working buffer from the game\'s own allocator on every call, and that allocator only\n'
+            '    exists once the game\'s SDK has started -- which a tool cannot do: docs/SUPPORTED.md lists it as 暂不支持.\n'
+            '    If you already have the decoded shader archives from another machine (ue_shaders/ or glslc_capture/\n'
+            '    beside the extract folder), --skip-oodle-check packs on and shader_split.py uses them.'
             % (one(rows, 'name', tid), tid))
 
     # Which version to pack: the newest one in the folder, as upstream does ("the script packs the newest version in the
