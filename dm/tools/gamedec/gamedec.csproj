@@ -2,8 +2,9 @@
      into the game's main with Ryujinx's ARMeilleure (dm/third_party/ryujinx/src/ARMeilleure, MIT), so a Windows packing
      machine decodes what the Mac host decodes (dm/host/hle_oodle.c), by running the same ARM64 code.
      It is published as a self-contained single-file exe by shell.yml's windows-tools job (the release's
-     nxnative-windows-tools.zip); by hand it is `dotnet publish dm/tools/gamedec -c Release -r win-x64 --self-contained
-     true -p:PublishSingleFile=true`. -p:RyuSrc=<dir> points it at another copy of the vendored Ryujinx source. -->
+     nxnative-windows-tools.zip); by hand it is `dotnet publish dm/tools/gamedec -c Release -r win-x64
+     -p:SelfContained=true -p:PublishSingleFile=true`. -p:RyuSrc=DIR points it at another copy of the vendored
+     Ryujinx source. (No double hyphen anywhere in this comment: XML forbids it, MSBuild refuses the whole file.) -->
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
