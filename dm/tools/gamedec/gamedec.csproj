@@ -2,8 +2,8 @@
      into the game's main with Ryujinx's ARMeilleure (dm/third_party/ryujinx/src/ARMeilleure, MIT), so a Windows packing
      machine decodes what the Mac host decodes (dm/host/hle_oodle.c), by running the same ARM64 code.
      It is published as a self-contained single-file exe by shell.yml's windows-tools job (the release's
-     nxnative-windows-tools.zip), and dm/tools/native_tools.sh builds it for the Mac too. -p:RyuSrc=<dir> points it at
-     another copy of the vendored Ryujinx source. -->
+     nxnative-windows-tools.zip); by hand it is `dotnet publish dm/tools/gamedec -c Release -r win-x64 --self-contained
+     true -p:PublishSingleFile=true`. -p:RyuSrc=<dir> points it at another copy of the vendored Ryujinx source. -->
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -21,5 +21,14 @@
     <ProjectReference Include="$(RyuSrc)/src/Ryujinx.Cpu/Ryujinx.Cpu.csproj" />
     <ProjectReference Include="$(RyuSrc)/src/Ryujinx.Memory/Ryujinx.Memory.csproj" />
     <ProjectReference Include="$(RyuSrc)/src/Ryujinx.Common/Ryujinx.Common.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- ARMeilleure reaches the methods it emits calls to by name (`typeof(NativeInterface).GetMethod(name)`, 276 such
+         sites), so a trimmer that keeps only what it can see statically would leave those calls pointing at nothing.
+         Root the four assemblies whole: this is a packing tool, not something whose size matters. -->
+    <TrimmerRootAssembly Include="ARMeilleure" />
+    <TrimmerRootAssembly Include="Ryujinx.Cpu" />
+    <TrimmerRootAssembly Include="Ryujinx.Memory" />
+    <TrimmerRootAssembly Include="Ryujinx.Common" />
   </ItemGroup>
 </Project>
