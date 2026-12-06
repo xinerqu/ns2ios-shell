@@ -900,6 +900,10 @@ jobs:
 
           **5. Sideload the IPA** (SideStore, Sideloadly, LiveContainer) and launch it once to compile the shaders.
 
+          **Optional, and well worth doing:** install **Metal Developer Tools for Windows** and the packer compiles
+          every shader into a Metal library (MTLB) on your PC, so the phone no longer waits to compile them. Installing
+          is all it takes -- no setting, no option to tick.
+
           ## Use it from the command line
 
           Everything above is just arguments for `scripts/nxn_pack.py`, which lives in the source the exe downloads. If
@@ -943,6 +947,8 @@ jobs:
           **4. 选游戏目录、`prod.keys`、IPA 放在哪，点「开始打包」。** **文件名不重要**——游戏是从包内容里认出来的，随便怎么命名都行；NSP 和 XCI 都支持，更新包和 DLC 可以放同一个目录，会打包最新的那个版本。
 
           **5. 用自签工具装 IPA**（SideStore、Sideloadly、LiveContainer），首次启动会编译一遍着色器。
+
+          **可选，但强烈建议：** 安装 **Metal Developer Tools for Windows**，打包时就会把着色器在电脑上编成 Metal 库（MTLB），这样手机上不用再等待编译着色器。装上即可，不用任何设置，也不用勾选任何选项。
 
           ## 用命令行
 
