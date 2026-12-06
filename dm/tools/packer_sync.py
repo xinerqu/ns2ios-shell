@@ -27,7 +27,11 @@ SKIP_NAMES = {'c1_full.tsv', 'cb_extent.tsv', 'dmsh_chain.h'}   # made per profi
 def ours(fork):
     keep = set(ALWAYS_SKIP)
     for line in open(os.path.join(fork, '.shell-overlay.txt'), encoding='utf-8'):
-        if line[:1] in ('~', '+'):
+        # "!" belongs here as much as "~" and "+": it says this fork keeps its own copy and ships none of it, which is a
+        # decision, not drift. Leaving it out let the sync job copy upstream's version over a file this fork had changed
+        # -- 2026-12-06: test_aes.py, test_rpf6.py and test_uepak_iostore.py came back as upstream's, and the assertions
+        # in them then failed against a message this fork had reworded.
+        if line[:1] in ('~', '+', '!'):
             keep.add(line[1:].split('#')[0].strip().rstrip('/'))
     return keep
 
