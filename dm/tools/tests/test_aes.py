@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from aes import decrypt
 
 
-@unittest.skipUnless(sys.platform == 'darwin', 'CommonCrypto')
+@unittest.skipUnless(sys.platform in ('darwin', 'win32'), 'CommonCrypto or CNG')
 class AES(unittest.TestCase):
     def test_aes256_ecb(self):
         key = bytes.fromhex('603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4')

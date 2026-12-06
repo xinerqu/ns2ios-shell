@@ -72,6 +72,7 @@
 ~ dm/gfx/tools/uepak.py         # an Unreal pak's Oodle shaders are decoded while the archive is read (decode=), the way shader_split.py already does: no Mac host, no job file to run later
 ~ dm/games/game.py              # DM_GAMES_DIR split with os.pathsep: ':' cannot hold a Windows path
 ~ dm/tools/patch_nso.py            # the fork-based scan falls back to serial where there is no fork (Windows): the script works at import time, so spawn cannot stand in
+~ dm/tools/aes.py                  # bcrypt (CNG) beside CommonCrypto: an encrypted Unreal pak index (OCTOPATH TRAVELER 0) is AES, and macOS is not the only machine that packs
 ~ dm/tools/nx_extract/Program.cs      # wraps the stacked storage in AlignedReadStorage
 ~ dm/tools/romfs.py                    # _resolve splits on '/': on Windows abspath gives backslashes, so a RomFS image was never recognised and every read fell back to the file system
 
@@ -133,5 +134,6 @@
 # --- dropped: upstream has it, this fork does not carry it ---
 # (none yet; `git rm` the file and add a line here when something is only ever upstream's)
 ! dm/tools/tests/test_uepak_oodle_decode.py   # uepak.job with a decoder: the Unreal Oodle path, on synthetic data alone
+! dm/tools/tests/test_aes.py        # its known-answer vectors now run on Windows too: dm/tools/aes.py speaks CNG there
 ! dm/tools/tests/fake_metal.py       # a stand-in for Apple's metal/metallib, used only by the test beside it
 ! dm/tools/tests/test_metal_tools_hook.py   # the hook in nometal_run.py, tested without Apple's tools
