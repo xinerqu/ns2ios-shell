@@ -40,7 +40,7 @@ nxnative-windows-tools.zip holds all five, so nothing has to be installed by han
 
 Only your own game files go in, and the IPA it produces contains them: it is for your own use, do not distribute it.
 """
-import argparse, concurrent.futures as cf, hashlib, json, os, plistlib, re, shlex, shutil, struct, subprocess, sys, tempfile, time, zipfile
+import argparse, concurrent.futures as cf, hashlib, json, os, plistlib, re, shlex, shutil, struct, subprocess, sys, tempfile, time, traceback, zipfile
 from pathlib import Path
 
 PY = sys.executable
@@ -99,8 +99,36 @@ def say(s):
             pass
 
 
-def die(s): sys.exit('[x] ' + s)
+def die(s):
+    """Stop with a message: to the console, and to steps.log like every other line.
+
+    A run that ends here used to leave steps.log on its last say() and nothing else (FINAL FANTASY RESONANCE,
+    2026-12-06: "taking the shader code archives out of 1 pak(s)" and then an empty file), so the reason only ever
+    existed in a window that the person had already closed.
+    """
+    keep_failure('die: ' + s)
+    sys.exit('[x] ' + s)
 def warn(s): print('[!] ' + s, flush=True)
+
+
+def keep_failure(text):
+    """Write a failure's text to the log files keep_steps opened, indented under one marker line."""
+    for f in _LOG:
+        try:
+            print('[%s] %s' % (time.strftime('%H:%M:%S'), text), file=f, flush=True)
+        except (OSError, ValueError):
+            pass
+
+
+def _failures_to_the_log(exc_type, exc, tb):
+    """An uncaught exception is a failure too: its traceback belongs in steps.log, not only on a console.
+
+    The window shows what it reads from the child's pipe and forgets it when it closes; the work folder's log is what
+    a bug report carries. Installed below, so every crash after keep_steps() lands there.
+    """
+    text = ''.join(traceback.format_exception(exc_type, exc, tb)).rstrip()
+    keep_failure('the run stopped with an exception:\n' + text)
+    sys.__excepthook__(exc_type, exc, tb)
 
 
 _LAP = [time.time()]
@@ -1747,11 +1775,16 @@ def library_presence(msl_out):
 
 
 def ue_files(root, depth=4):
-    """The .pak and .utoc files of one version's game files, as (path, path relative to the RomFS, size).
+    """The .pak, .utoc and .ucas files of one version's game files, as (path, path relative to the RomFS, size).
 
     Read through dm/tools/romfs.py, so the RomFS image the pack keeps answers like the folder an older nx_extract left.
     Unreal puts its paks at the RomFS root or under <Project>/Content/Paks, so the walk stops at four levels: a
     300,000-entry RomFS otherwise costs a full walk for a game that has none.
+
+    .ucas is the one that is easy to forget: an IoStore container keeps its tables in <name>.utoc and every byte of
+    payload in <name>.ucas beside it, so copying the .utoc alone leaves uepak.py opening a container whose data is not
+    there (FINAL FANTASY RESONANCE: FileNotFoundError on FFRS-Switch.ucas, 5.98 GB, after 2.96 GB of pak and utoc had
+    been copied). Partitioned containers add _s1.ucas and up; they sit beside the first one and are collected here too.
     """
     sys.path.insert(0, str(TOOLS))
     import romfs
@@ -1763,7 +1796,7 @@ def ue_files(root, depth=4):
         for e in entries:
             if e.is_dir():
                 if left > 1: visit(e.path, left - 1)
-            elif e.name.endswith(('.pak', '.utoc')):
+            elif e.name.endswith(('.pak', '.utoc', '.ucas')):
                 try: size = romfs.stat(e.path).st_size
                 except OSError: continue
                 out.append((e.path, os.path.relpath(e.path, top), size))
@@ -3104,6 +3137,8 @@ def main():
     work.mkdir(parents=True, exist_ok=True)
     (work / 'logs').mkdir(exist_ok=True)
     keep_steps(work / 'logs' / 'steps.log')
+    # From here on a crash of any kind also lands in that file: what the window shows is gone when it closes.
+    sys.excepthook = _failures_to_the_log
     KEEP_WORK[0] = bool(a.keep_work)
     if probed and (probed / 'extract').is_dir():
         # the probe extraction is this version's extraction: move it in rather than unpack the same few GB again
