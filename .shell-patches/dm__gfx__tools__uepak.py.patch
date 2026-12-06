@@ -1,0 +1,57 @@
+diff --git a/dm/gfx/tools/uepak.py b/dm/gfx/tools/uepak.py
+--- a/dm/gfx/tools/uepak.py
++++ b/dm/gfx/tools/uepak.py
+@@ -111,8 +111,10 @@
+     return bytes(m.image), m.segments[1][0], len(m.image)
+ 
+ class OodleHost:
+-    """The game's own OodleLZ_Decompress in the Mac host's tool mode (DM_OODLE_SERVE, dm/host/hle_oodle.c: served before the SDK starts, so no boot), called as decode(compressed, raw length).
+-    host = the Mac host built for the game, modules = its rewritten modules, env = the host's environment (default: this process's)"""
++    """The game's own OodleLZ_Decompress, served before the SDK starts (DM_OODLE_SERVE), called as decode(compressed, raw length).
++    Two programs answer that protocol, and either argument order works: the Mac host (dm/host/hle_oodle.c) takes [host, the rewritten modules], and
++    tools/gamedec.exe (dm/tools/gamedec) takes [the tool, the extracted game folder that holds ExeFS/main]. env = the program's environment
++    (default: this process's)"""
+     def __init__(self, host, modules, env=None):
+         import subprocess, tempfile
+         self.err = tempfile.TemporaryFile()
+@@ -125,7 +127,7 @@
+         except (BrokenPipeError, struct.error): got = None
+         if got != n:
+             self.err.seek(0)
+-            raise ValueError(f'the game\'s Oodle in the Mac host failed on a {len(comp)} → {n} byte stream; ---- host output ----\n' + self.err.read().decode(errors='replace')[-3000:])
++            raise ValueError(f'the game\'s own Oodle failed on a {len(comp)} → {n} byte stream; ---- its output ----\n' + self.err.read().decode(errors='replace')[-3000:])
+         self.n += 1
+         return self.p.stdout.read(n)
+     def close(self):
+@@ -836,7 +838,8 @@
+ def job(romfs, main_nso, work, decode=None):
+     """The shader code archives of every pak under the RomFS into <work>/archives, and one Oodle job (<work>/oodle.job) of every compressed shader in them; <work>/job.json lists them.
+     The shader libraries of IoStore containers (Unreal Engine 5.6, FINAL FANTASY RESONANCE: no archive in the pak) go there already decoded: their container blocks and shader groups are
+-    Oodle-compressed, two layers, so they need decode (OodleHost: the game's decoder over a pipe) rather than the job"""
++    Oodle-compressed, two layers, so they need decode (OodleHost: the game's decoder over a pipe) rather than the job. With decode given, an archive's own Oodle-compressed
++    shaders (OCTOPATH TRAVELER 0) are decoded as it is read and the job stays empty: nothing is left for a host run afterwards."""
+     os.makedirs(os.path.join(work, 'archives'), exist_ok=True)
+     keys = Keys([main_nso]); listing, recs = [], []
+     tocs = io_tocs(romfs)
+@@ -875,7 +878,9 @@
+     for pak in unreal_paks(romfs, inline=False, mains=[main_nso]):
+         p = Pak(pak, keys(pak))
+         for path in sorted(x for x in p.files if x.endswith('.ushaderbytecode') and not p.entry(x).get('deleted')):
+-            b = p.read(path); what = f'{pak}: {path}'; name = os.path.basename(path)
++            # The archive itself can be Oodle-compressed in the pak's own blocks (Octopath Traveler 0's are), so a decoder,
++            # when there is one, reads the file too rather than only its shaders.
++            b = p.read(path, decode=decode); what = f'{pak}: {path}'; name = os.path.basename(path)
+             v1 = b.startswith(b'\x01\0\0\0')
+             if v1: b = archive_v1_decoded(b, what)
+             a = archive(b, what)
+@@ -884,6 +889,10 @@
+                 comp = [i for i, (_, size, raw, _) in enumerate(a['shaders']) if size != raw]
+                 raws = lz4_shaders(b, a) if comp else None
+                 if raws: b = decoded_archive(b, raws); comp, how = [], 'LZ4'   # decoded here: the Oodle job gets none of them
++                elif comp and decode:   # the game's own decoder is here (gamedec, or the Mac host): decode now, no job file to run later
++                    every = [b[a['code'] + off:a['code'] + off + size] for off, size, _, _ in a['shaders']]
++                    for i in comp: every[i] = decode(every[i], a['shaders'][i][2])
++                    b = decoded_archive(b, every); comp, how = [], 'Oodle, decoded'
+                 else: how = 'Oodle' if comp else ''
+             open(os.path.join(work, 'archives', name), 'wb').write(b)
+             for i in comp:

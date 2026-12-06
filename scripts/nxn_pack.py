@@ -1655,8 +1655,8 @@ def oodle_archives(game, mods, tid):
     were only met at the shader step, after the extraction and a rewrite of main and sdk -- minutes of work for an answer
     the file headers already hold. The scan is upstream's own (checked against every profile), reads headers only, and
     costs one walk of the RomFS. The other answers are left to their own messages: ue_decode is handled by
-    step_ue_shaders, which decodes the LZ4 archives here and refuses the Oodle and IoStore ones; the three captures are
-    what docs/CAPTURE.md answers.
+    step_ue_shaders, which decodes the LZ4 archives here and hands the Oodle and IoStore ones to the same tool; the three
+    captures are what docs/CAPTURE.md answers.
 
     Its answer is kept beside the shader cache: the walk is the whole of `rewrite main`'s 44 s on Tears of the Kingdom, and
     it answers the same thing for the same files every time.
@@ -1806,23 +1806,33 @@ def ue_shader_dirs(dirs):
     return out
 
 
-# Why an Unreal game's shaders cannot be decoded here, in the words the rest of this route uses for Oodle.
-UE_MAC_WHY = ('    Its decoder is the copy linked into the game\'s own code. The shader split hands those archives to\n'
-              '    tools/gamedec.exe, which runs that decoder on this machine (dm/tools/gamedec) -- but this Unreal\n'
-              '    route builds its own job file instead and has no such tool wired in yet, so it stops here.\n'
-              '    --skip-oodle-check packs on and stops at the shader step as before, so a ue_shaders/ folder already\n'
-              '    decoded by a shader-split run (or on a Mac) is used without being made again.')
+class _LazyDecoder:
+    """uepak's decode, started the first time a block needs it.
+
+    uepak.job decides what to do by whether it was given a decoder at all (IoStore libraries are refused without one), but
+    an LZ4 title never calls it: starting tools/gamedec.exe for those would load the whole game module for nothing.
+    """
+    def __init__(self, make):
+        self._make, self._d = make, None
+    def __call__(self, comp, n):
+        if self._d is None: self._d = self._make()
+        return self._d(comp, n)
+    def close(self):
+        if self._d is not None: self._d.close()
 
 
-def step_ue_shaders(dirs, work, skip_check):
+def step_ue_shaders(dirs, work, skip_check, tools_dir=None):
     """An Unreal game's shader code archives into ue_shaders/, for the games this route can decode.
 
     Unreal Engine 4.26 and later compress the shaders in those archives with LZ4, and uepak.py decodes that itself (the
     docstring of decode_ue_shaders says so: "such a game needs no host run"), so the Windows route can do it too -- it just
     never did, and an LZ4 title stopped at shader_split with "there are no decoded shader code archives" (issue #15,
-    Pikmin 4). Oodle-compressed shaders and Unreal Engine 5's IoStore shader libraries do need the game's own decoder,
-    which this route does not drive (tools/gamedec.exe does, but only shader_split.py calls it): those are refused here,
-    before the rewrite and the translation rather than after them.
+    Pikmin 4). Oodle-compressed shaders and Unreal Engine 5's IoStore shader libraries need the game's own decoder, and
+    tools/gamedec.exe runs that decoder on any machine (dm/tools/gamedec, through ARMeilleure), so those are decoded here
+    too: the same program shader_split.py calls, reached by this route's own job instead of by the split.
+
+    The tool has to be found before the extraction, because without it the answer is a refusal either way: an Unreal title
+    whose shaders are Oodle-compressed cannot be packed, and the message says which folder carries the tool.
 
     A folder whose stamp matches its paks and containers is reused, with decode_ue_shaders' own stamp format, so archives
     decoded by an earlier run (or on a Mac) are never made twice.
@@ -1831,6 +1841,18 @@ def step_ue_shaders(dirs, work, skip_check):
     if not want: return
     sys.path.insert(0, str(GFX))
     import uepak
+
+    def decoder(game):
+        tool = find_tool('gamedec', tools_dir)
+        if not tool:
+            die("this game's shaders are compressed with Oodle, and only its own decoder unpacks them: tools/gamedec.exe\n"
+                '    runs that decoder on this machine (dm/tools/gamedec). It is missing: the release\'s\n'
+                '    nxnative-windows-tools.zip carries it, so pass that folder with --tools.\n'
+                '    --skip-oodle-check packs on and stops at the shader step as before, so a ue_shaders/ folder decoded\n'
+                '    elsewhere (a shader-split run, or a Mac) is still used.')
+        say('decoding with the game\'s own Oodle: %s %s' % (tool, game))
+        return uepak.OodleHost(tool, game)
+
     for v, (d, rom, files) in want.items():
         out = d / 'ue_shaders'
         stamp = ''.join('%s\t%d\n' % (rel, size) for _, rel, size in files)
@@ -1843,20 +1865,19 @@ def step_ue_shaders(dirs, work, skip_check):
             if not (src / 'stamp').is_file() or (src / 'stamp').read_text() != stamp:
                 ue_paks_out(rom, files, src)
                 (src / 'stamp').write_text(stamp)
-        if uepak.io_shader_tocs(str(src)):
-            if skip_check: continue
-            die('%s: its Unreal Engine 5 shader libraries are in IoStore containers, whose two layers of Oodle the game\'s\n'
-                '    own decoder unpacks.\n' % v + UE_MAC_WHY)
         jd = work / 'tmp' / ('ue_job_' + str(v))
         shutil.rmtree(jd, ignore_errors=True); jd.mkdir(parents=True, exist_ok=True)
         say('%s: taking the shader code archives out of %d pak(s)'
             % (v, sum(1 for _, rel, _ in files if rel.endswith('.pak'))))
+        game = d / 'ExeFS' / 'main'
+        dec = _LazyDecoder(lambda: decoder(d))
         try:
-            listing, n = uepak.job(str(src), str(d / 'ExeFS' / 'main'), str(jd), decode=None)
+            listing, n = uepak.job(str(src), str(game), str(jd), decode=dec)
         except ValueError as e:
-            if 'IoStore shader libraries' not in str(e): die('%s: %s' % (v, e))
             if skip_check: continue
-            die('%s: %s\n' % (v, e) + UE_MAC_WHY)
+            die('%s: %s' % (v, e))
+        finally:
+            dec.close()
         if not listing:
             die('%s: the RomFS has Unreal paks, but none of them holds a shader code archive: this game keeps its shaders\n'
                 '    where the profile does not say yet.' % v)
@@ -1865,8 +1886,8 @@ def step_ue_shaders(dirs, work, skip_check):
                                    for x in listing))
         if n:
             if skip_check: continue
-            die('%s: %s of its %s shaders are Oodle-compressed, and only the game\'s own decoder unpacks those.\n'
-                % (v, format(n, ','), format(sum(x['shaders'] for x in listing), ',')) + UE_MAC_WHY)
+            die('%s: %s of its %s shaders are still Oodle-compressed after the decode, so the decoder answered for other\n'
+                '    shaders only; nothing here fits them.' % (v, format(n, ','), format(sum(x['shaders'] for x in listing), ',')))
         tmp = d / 'ue_shaders.partial'
         shutil.rmtree(tmp, ignore_errors=True)
         made = uepak.finish(str(jd), str(tmp))          # no Oodle record: writes the archives as uepak decoded them
@@ -2879,9 +2900,10 @@ def main():
     ap.add_argument('--nup', default='',
                     help='the .nup to pack when the folder holds more than one (a .nup needs no prod.keys)')
     ap.add_argument('--skip-oodle-check', action='store_true',
-                    help='do not stop early for a game whose shaders this route cannot decode (LZ5, or Oodle inside Unreal '
-                         'paks; Oodle-compressed RomFS archives are decoded by tools/gamedec.exe and need no flag). It then '
-                         'stops at the shader step instead. Only useful when the scan is wrong about your files')
+                    help='do not stop early for a game whose shaders this route cannot decode (LZ5 only: its decoder needs '
+                         'the SDK started). Oodle in a RomFS archive or an Unreal pak, and Unreal Engine 5 IoStore libraries, '
+                         'are decoded by tools/gamedec.exe and need no flag. It then stops at the shader step instead. Only '
+                         'useful when the scan is wrong about your files')
     ap.add_argument('--capture-gl', default='', help='boot the game in the Mac host and capture the GLSL it assembles at run time, then stop (macOS, Apple silicon)')
     ap.add_argument('--vk-capture', default='', metavar='FOLDER',
                     help="a Vulkan game's captured SPIR-V (<key>.spv, which DM_VK_CAPTURE writes on the phone) for a game "
@@ -2999,16 +3021,15 @@ def main():
     # The profile already says this title's shaders are out of reach of this route (needs_mac_shaders, the key
     # supported_list.py marks 暂不支持 from). Refuse before the extraction: the same answer cost one reporter a whole
     # unpack and then a [RED] from shader_split.py that named a folder instead of the reason (issue #3).
-    # Two kinds carry it. tools/gamedec.exe runs the game's own Oodle decoder on any machine, which covers the archives
-    # shader_split.py opens itself (Trinity packs, PlatinumGames PKZ); the Unreal titles keep it because step_ue_shaders
-    # reads their paks with decode=None, and LZ5 titles because LZ5_decompress_safe needs the SDK started first.
+    # One kind carries it now: LZ5. tools/gamedec.exe runs the game's own Oodle decoder on any machine, and both routes
+    # use it (shader_split.py for Trinity packs and PlatinumGames PKZ, step_ue_shaders for Unreal paks and IoStore), but
+    # an LZ5 decoder takes its 512 KB working buffer from the game's own allocator on every call, and that allocator only
+    # exists once the game's SDK has started -- which no offline tool does.
     if one(rows, 'needs_mac_shaders') and not a.skip_oodle_check:
-        die('%s (%s) keeps its shaders in an archive only the game\'s own decoder unpacks, and this route does not drive\n'
-            '    that decoder for it. tools/gamedec.exe runs one on any machine -- the Oodle archives shader_split.py opens\n'
-            '(Trinity packs, PlatinumGames PKZ) are done that way -- but an Unreal game\'s paks go through step_ue_shaders,\n'
-            '    which reads them with decode=None, and an LZ5 decoder takes its 512 KB working buffer from the game\'s own\n'
-            '    allocator on every call, one that only exists once the game\'s SDK has started: docs/SUPPORTED.md lists this\n'
-            '    title 暂不支持.\n'
+        die('%s (%s) keeps its shaders in an archive only the game\'s own decoder unpacks, and this route cannot drive\n'
+            '    that decoder for it: its decoder is LZ5_decompress_safe, which takes a 512 KB working buffer from the\n'
+            '    game\'s own allocator on every call, and that allocator only exists once the game\'s SDK has started.\n'
+            '    docs/SUPPORTED.md lists this title 暂不支持.\n'
             '    If you already have the decoded shader archives from another machine (ue_shaders/ or glslc_capture/\n'
             '    beside the extract folder), --skip-oodle-check packs on and shader_split.py uses them.'
             % (one(rows, 'name', tid), tid))
@@ -3151,7 +3172,7 @@ def main():
                     '    --skip-oodle-check packs on and stops at the shader step as before.')
     # An Unreal game's shaders: the LZ4 kind this route can decode itself (issue #15), before the rewrite and the
     # translation rather than after them.
-    step_ue_shaders(dirs, work, a.skip_oodle_check)
+    step_ue_shaders(dirs, work, a.skip_oodle_check, tools_dir)
     derived_dir = None
     reg = gdir
     bad, had_row = check_build_ids(game, rows, pkg, mods)

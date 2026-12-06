@@ -218,15 +218,13 @@ Windows + 手机上完成，不需要 Mac** —— 只是多装一次包、多�
 |---|---|---|---|
 | Bayonetta 3 | `01004A4010FEA000` | PlatinumGames PKZ | 能 |
 | Pokémon Legends: Z-A | `0100F43008C44000` | Trinity 包（Game Freak） | 能 |
-| FINAL FANTASY RESONANCE | `0100606026F12000` | Unreal ShaderArchive（IoStore） | 还不能 |
-| OCTOPATH TRAVELER 0 | `01005270232F2000` | Unreal ShaderArchive（pak 内 Oodle） | 还不能 |
+| FINAL FANTASY RESONANCE | `0100606026F12000` | Unreal ShaderArchive（IoStore） | 能 |
+| OCTOPATH TRAVELER 0 | `01005270232F2000` | Unreal ShaderArchive（pak 内 Oodle） | 能 |
 | DRAGON QUEST XI S | `01006C300E9F0000` | 旧式 Unreal pak（LZ5） | 还不能 |
 
-写「能」的两款走的是 `shader_split.py` 自己打开的归档：它把每个压缩条目交给 `gamedec.exe`，把解出来的着色器写出
-去。写「还不能」的三款都是 Unreal，而 Unreal 那条路（`nxn_pack.py step_ue_shaders` → `uepak.py`）读 pak 时是
-`decode=None`：LZ4 它自己能解，但 IoStore 的着色器库（RESONANCE）和 pak 里 Oodle 压的着色器（OCTOPATH 0）要调游戏
-自己的解码器，那条路目前还没把 `gamedec.exe` 接进去。它会带一句点名的说明**在改写和翻译之前**停下，所以不会产出
-半成品。把它接上就是 `uepak.job(decode=…)` 接 `gamedec.exe`，参数早就在，不是重写。
+写「能」的四款都过同一个工具 `gamedec.exe`：两款 Unreal 由 `uepak.py` 自己的 job 把 IoStore 着色器库和 pak 里的内容交给
+它（`nxn_pack.py step_ue_shaders`），另外两款交给它的是 `shader_split.py` 自己打开的条目。它跑的是游戏自己的解码器，所以
+解出来的东西不取决于在哪台机器上打的。
 
 剩下 DQ11S：它链的是 LZ5 而不是 Oodle，`LZ5_decompress_safe` 每次要从游戏自己的 malloc 取 512 KB，而那个分配器要游戏
 SDK 启动之后才存在。Mac 宿主的办法是只在 `nninitStartup` 之后才服务 LZ5；一个不启动 SDK 的工具做不到，所以这款仍带着

@@ -24,16 +24,14 @@ import sys
 KEY = b'needs_mac_shaders'
 PROFILES = 'dm/games'
 
-# The shaders sit in a compressed archive that only the game's own decoder unpacks. Oodle titles are marked only when this route does not
-# drive that decoder for them: shader_split.py hands its archives to dm/tools/gamedec (Trinity packs, PlatinumGames PKZ), while the Unreal
-# route (nxn_pack.py step_ue_shaders -> uepak.py) reads its paks with decode=None and stops. LZ5 is the other reason: LZ5_decompress_safe
-# takes 512 KB of the game's own malloc on every call, and that allocator only exists once the SDK has started. This text must equal what the
-# profiles carry today, so a sync that drops the key and this script putting it back leave the file byte for byte as it was.
-BLOCK = (b"# Its shaders sit in an archive only the game's own decoder unpacks, and this route does not drive that decoder for\n"
-         b"# it: Oodle in Trinity packs and PlatinumGames PKZ is handled (shader_split.py hands those entries to\n"
-         b"# tools/gamedec.exe), but these are Unreal's own containers, which step_ue_shaders reads with decode=None, or LZ5,\n"
-         b"# whose decoder takes 512 KB of the game's own malloc -- an allocator that only exists once the SDK has started.\n"
-         b"# Until that route drives gamedec, the row stays marked; supported_list.py marks it from this key.\n"
+# The shaders sit in an archive whose decoding needs the game's SDK to have started: LZ5_decompress_safe takes a 512 KB working buffer from the
+# game's own malloc on every call, and that allocator only exists after nninitStartup. That is the only reason left to carry the key: Oodle titles
+# are decoded by dm/tools/gamedec on any machine, both the archives shader_split.py opens itself and the Unreal paks step_ue_shaders reads. This
+# text must equal what the profiles carry today, so a sync that drops the key and this script putting it back leave the file byte for byte as it was.
+BLOCK = (b"# Its shaders sit in an archive only the game's own decoder unpacks, and this route cannot drive that decoder for\n"
+         b"# it: its decoder is LZ5_decompress_safe, which takes a 512 KB working buffer from the game's own allocator on\n"
+         b"# every call, and that allocator only exists once the game's SDK has started. supported_list.py marks the row from\n"
+         b"# this key.\n"
          b"needs_mac_shaders\t1\n"
          b"\n")
 
