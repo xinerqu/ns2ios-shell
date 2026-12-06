@@ -17,13 +17,10 @@ KEY = bytes(range(0x40, 0x60))   # made up: 32 distinct bytes
 
 
 def aes_encrypt(key, data):
-    """AES-256 ECB encryption through CommonCrypto, the counterpart of uepak.aes_decrypt"""
-    cc = ctypes.CDLL('/usr/lib/libSystem.B.dylib').CCCrypt
-    cc.argtypes = [ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_char_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t,
-                   ctypes.c_void_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)]
-    out, moved = ctypes.create_string_buffer(len(data)), ctypes.c_size_t()
-    if cc(0, 0, 2, key, len(key), None, data, len(data), out, len(data), ctypes.byref(moved)): raise ValueError('CCCrypt failed')   # encrypt, AES, ECB
-    return out.raw
+    """AES-256 ECB encryption through the platform's own cipher, the counterpart of uepak.aes_decrypt"""
+    sys.path.insert(0, str(REPO / 'dm/tools'))
+    from aes import encrypt as aes
+    return aes(key, data)
 
 
 def encrypt(key, data):

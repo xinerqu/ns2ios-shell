@@ -13,6 +13,7 @@ import zlib
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO / 'dm/gfx/tools'))
+sys.path.insert(0, str(REPO / 'dm/tools'))
 import uepak
 _had = os.environ.get('DM_GAME'); os.environ['DM_GAME'] = '010029B0118E8000'   # shader_split loads a profile at import; other tests expect no default
 import shader_split as ss
@@ -99,11 +100,9 @@ def pak11(path, names, version=11):
 
 
 def aes_encrypt(key, data):
-    import ctypes
-    cc = ctypes.CDLL('/usr/lib/libSystem.B.dylib').CCCrypt
-    out = ctypes.create_string_buffer(len(data)); moved = ctypes.c_size_t()
-    assert cc(0, 0, 2, key, len(key), None, data, len(data), out, len(data), ctypes.byref(moved)) == 0
-    return out.raw[:moved.value]
+    """AES-256 ECB encryption through the platform's own cipher, the counterpart of uepak.aes_decrypt"""
+    from aes import encrypt as aes
+    return aes(key, data)
 
 
 def pad16(b):
@@ -586,7 +585,14 @@ class OodleTables(unittest.TestCase):
 
     def host(self, say='', gone=False):
         self.stop()
-        p = self.tmp / 'host'; p.write_text(FAKE_HOST.format(python=sys.executable, say=say, gone=gone)); p.chmod(0o755)
+        # Windows cannot start a "#!python" script through CreateProcess (WinError 193): the same body goes in a .cmd that
+        # hands it to the interpreter, so the tests below run on the packing machine as well.
+        body = FAKE_HOST.split('\n', 1)[1].format(python=sys.executable, say=say, gone=gone)
+        py = self.tmp / 'host.py'; py.write_text(body)
+        if os.name == 'nt':
+            p = self.tmp / 'host.cmd'; p.write_text('@echo off\r\n"%s" -I "%s" %%*\r\n' % (sys.executable, py))
+        else:
+            p = self.tmp / 'host'; p.write_text(FAKE_HOST.format(python=sys.executable, say=say, gone=gone)); p.chmod(0o755)
         env = patch.dict(os.environ, {'DM_OODLE_HOST': str(p), 'DM_OODLE_MODULES': 'unused'}); env.start(); self.addCleanup(env.stop)
 
     @staticmethod
@@ -654,7 +660,7 @@ class OodleTables(unittest.TestCase):
         self.assertEqual(len({w for w, *_ in out}), 2)
 
     def test_a_later_entry_the_decoder_refuses_is_red(self):
-        with self.assertRaisesRegex(SystemExit, r"^\[RED\] the game's decoder in the Mac host failed on a 8 → 30650 byte stream"):
+        with self.assertRaisesRegex(SystemExit, r"^\[RED\] the game's own decoder failed on a 8 → 30650 byte stream"):
             self.scan(bytes(16) + self.table([self.real(), (struct.pack('<q', 0xb8c), 30650, 0)]))
 
     def test_a_stream_that_decodes_to_another_layout_is_red(self):
@@ -664,7 +670,7 @@ class OodleTables(unittest.TestCase):
 
     def test_a_host_that_is_gone_is_red(self):
         self.host(say='crashed', gone=True)
-        with self.assertRaisesRegex(SystemExit, r"^\[RED\] the game's decoder in the Mac host failed.*\n.*crashed"):
+        with self.assertRaisesRegex(SystemExit, r"^\[RED\] the game's own decoder failed.*\n.*crashed"):
             self.scan(bytes(16) + self.export())
 
     def test_a_game_with_no_decoder_has_no_table(self):
@@ -694,7 +700,7 @@ class OodleTables(unittest.TestCase):
         self.assertEqual({w.split('#')[1] for w, *_ in out}, {'A', 'B'})   # the first entry of A was read before its second failed
         assert extra
         self.assertEqual((extra[0], extra[2]), ('unreadable', 1))
-        self.assertTrue(extra[1].startswith("/Game.pak#A: the game's decoder"), extra[1])
+        self.assertTrue(extra[1].startswith("/Game.pak#A: the game's own decoder"), extra[1])
         self.assertEqual(said.getvalue().count('[RED] /Game.pak#A: '), 1)
 
     def test_only_the_first_failures_of_a_job_get_a_line(self):

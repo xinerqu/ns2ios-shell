@@ -135,5 +135,7 @@
 # (none yet; `git rm` the file and add a line here when something is only ever upstream's)
 ! dm/tools/tests/test_uepak_oodle_decode.py   # uepak.job with a decoder: the Unreal Oodle path, on synthetic data alone
 ! dm/tools/tests/test_aes.py        # its known-answer vectors now run on Windows too: dm/tools/aes.py speaks CNG there
+! dm/tools/tests/test_rpf6.py       # builds its synthetic archive with dm/tools/aes.py, so it runs on Windows too
+! dm/tools/tests/test_uepak_iostore.py   # same for its pak and container fixtures; its fake host is a .cmd there
 ! dm/tools/tests/fake_metal.py       # a stand-in for Apple's metal/metallib, used only by the test beside it
 ! dm/tools/tests/test_metal_tools_hook.py   # the hook in nometal_run.py, tested without Apple's tools

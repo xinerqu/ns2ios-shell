@@ -1,6 +1,15 @@
 diff --git a/dm/gfx/tools/uepak.py b/dm/gfx/tools/uepak.py
 --- a/dm/gfx/tools/uepak.py
 +++ b/dm/gfx/tools/uepak.py
+@@ -43,7 +43,7 @@
+ #        uepak.py job <RomFS> <main NSO> <work dir> [<Mac host> <rewritten modules>]   the shader code archives of every pak, and an Oodle job of their Oodle-compressed shaders (LZ4 ones
+ #                                                                       decoded at once); IoStore shader libraries (UE 5.6) decoded at once through the game's Oodle in the host (OodleHost)
+ #        uepak.py finish <work dir> <out dir>                           after the host has run the job: the archives with every shader decoded
+-import json, os, re, struct, sys
++import json, os, posixpath, re, struct, sys
+ from typing import cast
+ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../../tools'))
+ from romfs import os, open
 @@ -111,8 +111,10 @@
      return bytes(m.image), m.segments[1][0], len(m.image)
  
@@ -23,7 +32,18 @@ diff --git a/dm/gfx/tools/uepak.py b/dm/gfx/tools/uepak.py
          self.n += 1
          return self.p.stdout.read(n)
      def close(self):
-@@ -836,7 +838,8 @@
+@@ -650,7 +652,9 @@
+             if sib != none: todo.append((sib, at))
+             if child != none: todo.append((child, here))
+             while f != none: nm, f, chunk = files[f]; out[chunk] = here + strs[nm]
+-        return {c: re.sub(r'^(\.\./)+', '', os.path.normpath(mount + v)) for c, v in out.items()}
++        # posixpath: the names are the labels shader_split.py writes into its tables, and on Windows os.path.normpath
++        # would hand back backslashes for the same archive (the UEBSP split on '\\' then finds no directory).
++        return {c: re.sub(r'^(\.\./)+', '', posixpath.normpath(mount + v)) for c, v in out.items()}
+     def ucas(self, part):
+         if part not in self.files: self.files[part] = open(self.path[:-5] + ('.ucas' if not part else f'_s{part}.ucas'), 'rb')
+         return self.files[part]
+@@ -836,7 +840,8 @@
  def job(romfs, main_nso, work, decode=None):
      """The shader code archives of every pak under the RomFS into <work>/archives, and one Oodle job (<work>/oodle.job) of every compressed shader in them; <work>/job.json lists them.
      The shader libraries of IoStore containers (Unreal Engine 5.6, FINAL FANTASY RESONANCE: no archive in the pak) go there already decoded: their container blocks and shader groups are
@@ -33,7 +53,7 @@ diff --git a/dm/gfx/tools/uepak.py b/dm/gfx/tools/uepak.py
      os.makedirs(os.path.join(work, 'archives'), exist_ok=True)
      keys = Keys([main_nso]); listing, recs = [], []
      tocs = io_tocs(romfs)
-@@ -875,7 +878,9 @@
+@@ -875,7 +880,9 @@
      for pak in unreal_paks(romfs, inline=False, mains=[main_nso]):
          p = Pak(pak, keys(pak))
          for path in sorted(x for x in p.files if x.endswith('.ushaderbytecode') and not p.entry(x).get('deleted')):
@@ -44,7 +64,7 @@ diff --git a/dm/gfx/tools/uepak.py b/dm/gfx/tools/uepak.py
              v1 = b.startswith(b'\x01\0\0\0')
              if v1: b = archive_v1_decoded(b, what)
              a = archive(b, what)
-@@ -884,6 +889,10 @@
+@@ -884,6 +891,10 @@
                  comp = [i for i, (_, size, raw, _) in enumerate(a['shaders']) if size != raw]
                  raws = lz4_shaders(b, a) if comp else None
                  if raws: b = decoded_archive(b, raws); comp, how = [], 'LZ4'   # decoded here: the Oodle job gets none of them
