@@ -428,6 +428,10 @@ private struct LibraryView: View {
     @State private var dragProgress: CGFloat = 0  // 跟手拖动进度，单位「格」，右滑为正（0 = 停在当前游戏）
     @State private var stride: CGFloat = 320      // 一格的距离，由 strip 量出来给手势换算
     @State private var lightArt = false           // 背景偏亮 → 所有文字用黑，否则白（只有这两种）
+    // 数据页（GameData.swift）：设备上 ns2ios/games/ 里每个文件夹，含 App 里已经没有游戏的孤立数据。
+    // 删完回调 model.refresh()，被删数据的游戏立刻变成「缺少游戏数据」。
+    @StateObject private var dataStore = GameDataStore()
+    @State private var dataOpen = false
 
     private var current: LibraryGame? {
         model.games.first { $0.tid == selected } ?? model.games.first
@@ -502,6 +506,15 @@ private struct LibraryView: View {
                 guard let item, let game = artGame else { return }
                 Task { await applyArt(item, to: game) }
             }
+            // 数据页：删完通知库页重扫，被删数据的游戏立刻变成「缺少游戏数据」。
+            // onChanged 在这里设一次就够：库页一直在，回调也只是 model.refresh()。
+            .sheet(isPresented: $dataOpen) {
+                GameDataPage(store: dataStore)
+            }
+            .task {
+                dataStore.onChanged = { model.refresh() }
+                dataStore.countQuickly()      // 顶栏那个「数据 N」：库页一出现就要有数，不能等打开数据页
+            }
         }
         .preferredColorScheme(.dark)
     }
@@ -515,6 +528,19 @@ private struct LibraryView: View {
                 .font(.caption2.weight(.semibold)).tracking(2)
                 .foregroundStyle(ink.opacity(0.8))
             Spacer(minLength: 0)
+            // 数据页的入口：几份游戏数据、其中几份是孤立数据（App 里已经没有这个游戏）。
+            // 有孤立数据时变成橙色 —— 这些目录今天是完全看不见的，删掉它们只有这一个入口（坤哥 2026-12-07）。
+            Button { dataStore.countQuickly(); dataOpen = true } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "externaldrive").font(.system(size: 12, weight: .semibold))
+                    Text(LibText.t("数据 \(dataStore.counts.data)",
+                                   "Data \(dataStore.counts.data)")).font(.footnote.weight(.semibold)).monospacedDigit()
+                }
+                .foregroundStyle(orphans > 0 ? Color.orange : ink.opacity(0.9))
+                .frame(height: 28)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(LibText.t("游戏数据", "Game data"))
             Text(LibText.t("\(model.games.count) 款游戏", "\(model.games.count) games"))
                 .font(.footnote.weight(.semibold)).foregroundStyle(ink)
             Button { model.refresh() } label: {
@@ -577,6 +603,9 @@ private struct LibraryView: View {
         let i = selectedIndex
         return [i - 1, i, i + 1].filter { model.games.indices.contains($0) }.map { model.games[$0] }
     }
+
+    /// 设备上有几份数据没有对应的游戏（countQuickly 只在库页任务里跑一次，这里只读）。
+    private var orphans: Int { dataStore.counts.orphan }
 
     /// 切一个（+1 下一个，-1 上一个）。由拖动松手、点图标、整屏横滑三处调用。
     private func step(_ delta: Int) {
@@ -789,6 +818,21 @@ private struct LibraryView: View {
                            "Pack a game into this app and it shows up here."))
                 .font(.caption).foregroundStyle(.white.opacity(0.5)).multilineTextAlignment(.center)
             if let m = model.bootMessage { Text(m).font(.caption2).foregroundStyle(.white.opacity(0.4)) }
+            // App 里没有游戏、设备上却有数据：这正是孤立数据最惨的一台机器，入口必须有（否则这个页面进不去）。
+            if dataStore.counts.data > 0 {
+                Button { dataOpen = true } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "externaldrive")
+                        Text(LibText.t("管理设备上的游戏数据（\(dataStore.counts.data) 份）",
+                                       "Manage the game data on this device (\(dataStore.counts.data))"))
+                    }
+                    .font(.footnote.weight(.semibold)).foregroundStyle(.white)
+                    .padding(.horizontal, 14).frame(height: 40)
+                    .background(.orange.opacity(0.6), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 6)
+            }
         }
         .padding(24)
     }
