@@ -134,6 +134,19 @@ def _failures_to_the_log(exc_type, exc, tb):
 _LAP = [time.time()]
 
 
+STAGE_COUNT = 6   # extract, rewrite, shaders, guest, assemble, pack -- what the packer's window draws a bar over
+
+
+def mark_stage(n, what):
+    """Announce a stage on one machine-readable line, then say it as usual.
+
+    "[stage] 3 shaders" is what the packer's window reads to move its bar; the same line goes to steps.log like every other,
+    so nothing that reads the log has to know this exists. The count is fixed (STAGE_COUNT), so a run that skips a stage --
+    --stop-after, or a GL game with no NVN shaders -- still ends with the bar full.
+    """
+    say('[stage] %d %s' % (n, what))
+
+
 def lap(what):
     """Seconds since the previous lap, one line per phase of a pack.
 
@@ -3159,6 +3172,7 @@ def main():
     say('versions to pack: %s (packing %s)' % (', '.join(versions), pkg))
     say('work folder: %s' % work)
 
+    mark_stage(1, 'extract')
     nx = None if fam.get('dump') else (nx or build_nx_extract(dotnet, work, tools_dir))
     if fam.get('dump'):
         # Already extracted: the steps that follow ask a version for ExeFS/ and RomFS/ and get the dump's own folders,
@@ -3173,6 +3187,7 @@ def main():
     lap('extract')
     romfs_images(dirs, work, a.force)
     lap('RomFS image')
+    mark_stage(2, 'rewrite')
     if a.stop_after == 'extract': return say('stopped after extract')
     game = dirs[pkg]
     if pkg == UNKNOWN_VER:
@@ -3244,6 +3259,7 @@ def main():
     patched = work / 'build' / 'patched'
     step_rewrite(game / 'ExeFS', mods, patched, work, tid, a.force)
     lap('rewrite main')
+    mark_stage(3, 'shaders')
     # After the rewrite, not before: only the rewritten modules' bytes reach GetInfo's UsedMemorySize.
     # Only for a derived profile: a game the profile was brought up on has its mem_used settled by the profile author,
     # and second-guessing it would resize the heap of titles that already work.
@@ -3465,8 +3481,10 @@ def main():
                     % (msl_out.name, have, len(want), len(short), ', '.join(short[:8]),
                        ' and more' if len(short) > 8 else '', work))
             say('shader libraries: %s (%d of %d shaders)' % (msl_out.name, have, len(want) or have))
+    mark_stage(4, 'guest')
     if a.stop_after == 'guest': return say('stopped before assembly')
 
+    mark_stage(5, 'assemble')
     stage = work / 'stage'
     A = step_assemble(shell, stage, game, patched, mods, gdir, rows,
                       one(rows, 'name', tid), builds[pkg], tid, msl_out, work, aoc_dir)
@@ -3489,6 +3507,7 @@ def main():
     # below is only reached by a run that packs).
     if a.stop_after == 'assemble':
         return say('stopped before packing: the app tree is %s' % stage)
+    mark_stage(6, 'pack')
     step_pack(A, out_ipa, rows, work)
     lap('pack the IPA')
     say('done: %s (%.0f MB)' % (out_ipa, out_ipa.stat().st_size / 1048576))
