@@ -52,14 +52,20 @@ struct CheatsSection: View {
 
     /// Copies the unprefixed keys into `suffix`'s when those are still unset. Idempotent: once the game has its own value
     /// nothing is touched again, and a cleared panel is not refilled from the old one.
+    ///
+    /// **Only once for the whole app** (`cheats.legacyMigrated`). Before this, every game's panel copied the same unprefixed
+    /// text on its first visit, so a code pasted for one game appeared in all of them -- the panel was not sharing a key, it
+    /// was handing every game the same starting copy (reported 2026-12-06: "a cheat added for A shows up in B").
     private static func migrateLegacyKeys(to suffix: String) {
         guard !suffix.isEmpty else { return }
         let d = UserDefaults.standard
+        guard !d.bool(forKey: "cheats.legacyMigrated") else { return }
         for k in ["cheats.text", "cheats.on", "cheats.allowCode"] {
             let own = k + suffix
             guard d.object(forKey: own) == nil else { continue }
             if let legacy = d.object(forKey: k) { d.set(legacy, forKey: own) }
         }
+        d.set(true, forKey: "cheats.legacyMigrated")
     }
 
     @State private var editorOpen = false

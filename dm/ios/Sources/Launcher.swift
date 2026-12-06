@@ -65,8 +65,19 @@ private struct LauncherView: View {
     @State private var cloudFolder = ""
     @State private var cloudNote = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The scheme this page paints in. `Surface.ground`/`Surface.box` used to read UIKit's `userInterfaceStyle`,
+    /// which `.preferredColorScheme(.dark)` never changes -- so on a phone set to Light the ground came out light
+    /// under white text (the unreadable settings page, reported 2026-12-06). The page states `.dark` for itself and hands
+    /// `.dark` down with `.environment(\.colorScheme, ...)` in `body`, so the ground and the cards always agree.
+    private let scheme: ColorScheme = .dark
 
     private static let publisher: String? = LauncherPublisher.read()
+
+    /// The game this launcher is showing (nil for a one-game package) and that game's cheat folder in the Files app.
+    /// Both go to the cheats page: it keys what it saves by title ID, so passing it is what keeps one game's pasted codes
+    /// out of another's page (reported 2026-12-06). A one-game package keeps nil and the folder it always used.
+    private static let gameTid: String? = gameTitleID()
+    private static let gameCheatsDir: URL? = gameTid.map { LibraryArt.cheatsURL($0) }
 
     private var advancedChangedCount: Int {
         m.settings.filter { !$0.basic && !m.fixed.contains($0.env) && !$0.isDefault(m.values[$0.env] ?? $0.def) }.count
@@ -97,7 +108,11 @@ private struct LauncherView: View {
                 }
             }
         }
-        .background(Surface.ground.ignoresSafeArea())
+        .background(Surface.groundS(scheme).ignoresSafeArea())
+        // The launcher's own scheme is dark, and the cards have to hear about it: `.preferredColorScheme` only reaches
+        // SwiftUI's `\.colorScheme` through the window, while `Surface` (LauncherRow.swift) paints from the scheme it is
+        // handed. Stating both means the card is dark exactly when the text on it is light, whatever the phone is set to.
+        .environment(\.colorScheme, .dark)
         .preferredColorScheme(.dark)
         // Native fileImporter above the landscape/portrait split: presents UIDocumentPickerViewController directly (not embedded as a child of a SwiftUI sheet host), avoids per-row Section modifiers (LNPANDY/NX2Apple#315), and keeps picker identity across orientation changes (seedds/nxnative#3278).
         .fileImporter(isPresented: $pickingCloudFolder, allowedContentTypes: [.folder]) { result in
@@ -228,7 +243,11 @@ private struct LauncherView: View {
         .scrollBounceBehavior(.basedOnSize)
         .sheet(isPresented: $showingCheats) {
             NavigationStack {
-                List { CheatsSection() }
+                // The game's own title ID, or the panel falls back to `gameSettingsPrefix()` — which in a library app
+                // depends on an environment that is not set yet, so every game ended up sharing one pasted code text
+                // (a cheat added for one game showed up in another, reported 2026-12-06). The library's page passes both;
+                // so does this.
+                List { CheatsSection(cheatsDir: Self.gameCheatsDir, tid: Self.gameTid) }
                     .navigationTitle(CheatsSection.L("Cheat codes", "金手指"))
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showingCheats = false } } }
             }
@@ -246,7 +265,7 @@ private struct LauncherView: View {
                 Spacer(minLength: 8)
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
-            .background(Surface.ground)
+            .background(Surface.groundS(scheme))
             .overlay(alignment: .bottom) { Divider() }
             ScrollView {
                 AdvancedSettingsContent(m: m)
@@ -328,13 +347,21 @@ private struct LauncherView: View {
 
 // The prefix this game's saved choices live under: an app that holds several games keeps one set per title ID (main.m sets DM_APP_DM to
 // <framework>/dm), and a one-game package keeps the keys it always used (empty prefix).
+/// The title ID of the game this launcher is showing, from `DM_APP_DM` = `<framework>/dm` -> `DmGame<title ID>.framework`.
+/// nil for a one-game package, which has no title ID to ask for and keeps its one folder. The cheats page needs it: it is
+/// what keeps two games' pasted codes apart (CheatsView.keySuffix), and without it both fall back to the same keys.
+func gameTitleID() -> String? {
+    guard let dm = getenv("DM_APP_DM").map({ String(cString: $0) }) else { return nil }
+    let name = ((dm as NSString).deletingLastPathComponent as NSString).lastPathComponent   // DmGame<title ID>.framework
+    guard name.hasPrefix("DmGame"), name.hasSuffix(".framework") else { return nil }
+    let tid = String(name.dropFirst(6).dropLast(10))
+    return tid.count == 16 ? tid : nil
+}
+
 func gameSettingsPrefix() -> String {
     guard getenv("DM_GAME_KEY") != nil else { return "" }   // main.m sets it for an app that holds several games
-    guard let dm = getenv("DM_APP_DM").map({ String(cString: $0) }) else { return "" }
-    let name = ((dm as NSString).deletingLastPathComponent as NSString).lastPathComponent   // DmGame<title ID>.framework
-    guard name.hasPrefix("DmGame"), name.hasSuffix(".framework") else { return "" }
-    let tid = String(name.dropFirst(6).dropLast(10))
-    return tid.count == 16 ? "game." + tid : ""
+    guard let tid = gameTitleID() else { return "" }
+    return "game." + tid
 }
 
 // Shows the launcher over the root view controller and calls done once the settings are in the environment; false (done is not called) when there is no launcher

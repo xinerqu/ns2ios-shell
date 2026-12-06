@@ -961,8 +961,15 @@ private struct GameDetail: View {
     @ObservedObject var model: LibraryModel
     let game: LibraryGame
     @State private var settings: LauncherModel?
+    /// 背景偏亮 → 这一页用浅色（黑字、白卡片），否则深色（白字、深卡片）。和库页同一套规矩（坤哥 2026-11-11），
+    /// 由 Backdrop.isLight 量出来。设置行的文字是 .primary/.secondary、卡片是 Surface.box，两者都由下方的
+    /// .environment(\.colorScheme, …) 决定，所以「按背景选黑白」在这里只需要选一次。
+    @State private var lightArt = false
 
     private var busy: Bool { model.starting != nil }
+
+    /// 量的是这一页自己铺的那张图（和库页一样按「哪张图」算，换了背景就重量一次）。
+    private var artKey: String { "detail/" + game.tid + "/" + (game.background != nil ? "own" : game.fetchedArt != nil ? "fetched" : "default") }
 
     /// 设置页最上面加一行「着色器」：包里以源码形式带的着色器，首启一次编完（默认），还是边玩边编。
     /// 走的是和其它设置完全相同的机制（JSON 里的一行 → SettingRow 的样式 → 存在 game.<tid>.launcher.DM_SHADER_PREP
@@ -991,21 +998,48 @@ private struct GameDetail: View {
         return file.settings
     }
 
+    /// 这一页的字和卡片都跟一个东西走：背景是亮的就用浅色（黑字白卡），暗的就用深色（白字深卡）。
+    private var ink: Color { lightArt ? .black : .white }
+    private var inkWeak: Color { ink.opacity(0.72) }
+    /// 两栏摆得下吗：宽屏（iPad、横屏）按横排，手机竖屏改成上下，见 body 里的说明。
+    /// 判据用「横屏」（verticalSizeClass）而不是宽度值：iPhone 竖屏 390 pt 摆不下 330+26+内容，
+    /// 横屏 844 pt 摆得下；iPad 两种方向都算宽。竖屏才改成上下摆。
+    @Environment(\.horizontalSizeClass) private var hSizeClass
+    @Environment(\.verticalSizeClass) private var vSizeClass
+    private var narrow: Bool { hSizeClass == .compact && vSizeClass != .compact }
+
     var body: some View {
-        HStack(alignment: .top, spacing: 26) {
-            left.frame(width: 330)
-            right
+        // 一行摆两栏要 330（封面）+ 26（间距）+ 内容 + 两侧各 28 的边距，加完约 412 pt。
+        // iPhone 竖屏只有 390–430 pt，右栏于是被挤到不足 10 pt 宽：设置行的「Console mode」被按字符折成
+        // 「Consol / e / mode」（坤哥 2026-12-06 报障）。窄屏就改成上下摆，左栏自己撑满。
+        Group {
+            if narrow {
+                ScrollView { VStack(alignment: .leading, spacing: 18) { left; right } }
+            } else {
+                HStack(alignment: .top, spacing: 26) {
+                    left.frame(width: 330)
+                    right
+                }
+            }
         }
         .padding(.horizontal, 28)
         .padding(.top, 8)
         .padding(.bottom, 20)
-        // 这一页整页都是字，背景图让位给可读性：图照旧在，但压一层 0.22 的黑
+        // 这一页整页都是字，背景图让位给可读性：图照旧在，但压一层黑/白（跟着背景明暗走）。
+        // 亮底压白是必须的：亮底上的黑字不用压，但压一层白能把照片的花纹抹平，字才稳。
         .background {
             ZStack {
-                Backdrop(game: game, animated: false)
-                Color.black.opacity(0.22)
+                Backdrop(game: game, animated: false, light: lightArt)
+                (lightArt ? Color.white : Color.black).opacity(0.22)
             }
             .ignoresSafeArea()
+        }
+        // **颜色只在这里定一次**：卡片（Surface.boxS）、设置行（.primary/.secondary）、滑块的选中字
+        // 都读这个环境值，所以它们必然和背景同侧。之前整页写死 .preferredColorScheme(.dark)，
+        // 卡片却按系统的 UITraitCollection 取色，手机是浅色模式时就出现了黑字黑底（2026-12-06 坤哥报障）。
+        .environment(\.colorScheme, lightArt ? .light : .dark)
+        .task(id: artKey) {
+            lightArt = Backdrop.isLight(Backdrop.artFor(game))
         }
         .navigationBarTitleDisplayMode(.inline)
         // 这一页不显示游戏名（页脚左边已经有大标题）——顶部那条导航栏的半透明底在照片上会露出一块
@@ -1033,15 +1067,15 @@ private struct GameDetail: View {
                     Color(white: 0.1).overlay(Image(systemName: "gamecontroller.fill").font(.system(size: 44)).foregroundStyle(.white.opacity(0.3)))
                 }
             }
-            .frame(width: 330, height: 186)
+            .frame(maxWidth: narrow ? .infinity : 330, minHeight: narrow ? nil : 186, maxHeight: narrow ? 200 : 186)
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .shadow(color: .black.opacity(0.5), radius: 18, y: 8)
 
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(game.name).font(.title3.weight(.bold)).foregroundStyle(.white).lineLimit(2)
+                Text(game.name).font(.title3.weight(.bold)).foregroundStyle(ink).lineLimit(2)
                 Text((game.version.map { "VERSION " + $0 } ?? "") + "  ·  " + String(game.tid.suffix(8)))
-                    .font(.caption).foregroundStyle(.white.opacity(0.72)).monospacedDigit()
+                    .font(.caption).foregroundStyle(inkWeak).monospacedDigit()
             }
 
             HStack(spacing: 8) {
@@ -1069,6 +1103,9 @@ private struct GameDetail: View {
                     Text(LibText.t("开始游戏", "PLAY")).font(.subheadline.weight(.semibold))
                 }
                 .frame(maxWidth: .infinity, minHeight: 50)
+                // 这一条是渐变蓝紫底，字必须写死白色：环境 colorScheme 在浅色下会把 .primary 变黑，
+                // 黑字压在蓝紫上一样看不清（坤哥 2026-11-11 那条「白字最清楚」说的是这个按钮）。
+                .foregroundStyle(.white)
                 .background(LinearGradient(colors: [Color(red: 0.29, green: 0.42, blue: 1.0), Color(red: 0.55, green: 0.30, blue: 0.95)],
                                            startPoint: .leading, endPoint: .trailing), in: Capsule())
                 .overlay(Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
@@ -1083,49 +1120,70 @@ private struct GameDetail: View {
     // MARK: right: the game's own options, the cheats panel, and a reset
 
     private var right: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
-                if let m = settings, !m.settings.isEmpty {
-                    // 全部平铺：原来每组是一个折叠的二级目录，Performance 只有 HUD 一项也要点开一次，
-                    // 而且折叠起来的东西用户看不见（坤哥 2026-11-08：没必要放二级目录，直接显示）
-                    ForEach(m.sections, id: \.self) { section in
-                        let rows = m.rows(in: section)
-                        if !rows.isEmpty {
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 6) {
-                                    Text(section).font(.subheadline.weight(.bold)).foregroundStyle(.white)
-                                    Spacer(minLength: 0)
-                                    Text("\(rows.count)").font(.caption2.weight(.semibold)).foregroundStyle(.white.opacity(0.75))
-                                }
-                                .padding(.top, 10).padding(.bottom, 2)
-                                ForEach(rows) { row in
-                                    SettingLine(row, m).equatable().padding(.vertical, 2)
-                                    Divider().overlay(Color.white.opacity(0.12))
-                                }
-                            }
-                        }
-                    }
-                    HStack {
-                        Button(LibText.t("恢复测试默认值", "Reset to tested defaults")) {
-                            withAnimation { m.reset() }
-                        }
-                        .font(.footnote.weight(.semibold)).foregroundStyle(.white).disabled(!m.changed)
-                        Spacer(minLength: 0)
-                        Text(LibText.t("改动在点 PLAY 时保存", "Saved when you press PLAY"))
-                            .font(.caption2.weight(.semibold)).foregroundStyle(.white)
-                    }
-                    .padding(.top, 4)
-                } else {
-                    Text(LibText.t("这个游戏没有启动选项。", "This game has no launch options."))
-                        .font(.footnote.weight(.semibold)).foregroundStyle(.white)
-                }
-                // 金手指**不再**放这里：库页底部已经有独立的「金手指」按钮，这里是重复入口，去掉
-            }
-            .padding(.bottom, 24)
+        // 窄屏时外层已经是一个 ScrollView（body 里），这里再套一层会互相抢手势、滚不动。
+        Group {
+            if narrow { rightContent } else { ScrollView { rightContent } }
         }
         .scrollDismissesKeyboard(.interactively)
     }
 
+    @ViewBuilder private var rightContent: some View {
+        if let m = settings {
+            if m.settings.isEmpty {
+                Text(LibText.t("这个游戏没有启动选项。", "This game has no launch options."))
+                    .font(.footnote.weight(.semibold)).foregroundStyle(ink)
+            } else {
+                // 必须走带 @ObservedObject 的那个视图：模型存在 @State 里时**不会**订阅它的变更，
+                // 点开关只改了模型、界面永不重绘 —— 2026-12-06「所有设置都改不了」就是这么来的。
+                GameOptions(m: m, ink: ink)
+            }
+        }
+        // 金手指**不再**放这里：库页底部已经有独立的「金手指」按钮，这里是重复入口，去掉
+    }
+
+}
+
+/// 一个游戏的设置列表。存在的理由只有一个：`@ObservedObject`。
+/// 上一版把 `LauncherModel` 直接放在 `GameDetail` 的 `@State` 里，`@State` 只是存住这个对象、
+/// 不订阅它的 `objectWillChange`，于是拨开关、拖滑块都只改了模型值，界面一次都不重画（坤哥 2026-12-06 报障）。
+private struct GameOptions: View {
+    @ObservedObject var m: LauncherModel
+    let ink: Color
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            // 全部平铺：原来每组是一个折叠的二级目录，Performance 只有 HUD 一项也要点开一次，
+            // 而且折叠起来的东西用户看不见（坤哥 2026-11-08：没必要放二级目录，直接显示）
+            ForEach(m.sections, id: \.self) { section in
+                let rows = m.rows(in: section)
+                if !rows.isEmpty {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(section).font(.subheadline.weight(.bold)).foregroundStyle(ink)
+                            Spacer(minLength: 0)
+                            Text("\(rows.count)").font(.caption2.weight(.semibold)).foregroundStyle(ink.opacity(0.75))
+                        }
+                        .padding(.top, 10).padding(.bottom, 2)
+                        ForEach(rows) { row in
+                            SettingLine(row, m).equatable().padding(.vertical, 2)
+                            Divider().overlay(ink.opacity(0.12))
+                        }
+                    }
+                }
+            }
+            HStack {
+                Button(LibText.t("恢复测试默认值", "Reset to tested defaults")) {
+                    withAnimation { m.reset() }
+                }
+                .font(.footnote.weight(.semibold)).foregroundStyle(ink).disabled(!m.changed)
+                Spacer(minLength: 0)
+                Text(LibText.t("改动在点 PLAY 时保存", "Saved when you press PLAY"))
+                    .font(.caption2.weight(.semibold)).foregroundStyle(ink)
+            }
+            .padding(.top, 4)
+        }
+        .padding(.bottom, 24)
+    }
 }
 
 @_cdecl("dm_show_library")

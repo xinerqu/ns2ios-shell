@@ -61,14 +61,23 @@ enum LauncherPublisher {
 
 /// The window/screen surfaces, as the Switch's home menu has them: boxes raised in white on a light grey ground,
 /// or dark grey cards on near-black in dark mode.
+///
+/// The pair follows **SwiftUI's** colour scheme, not UIKit's `userInterfaceStyle`. A page that decides its own scheme
+/// (the library's game page reads the backdrop and picks black or white text for it) hands it down with
+/// `.environment(\.colorScheme, ...)`; a `UIColor { $0.userInterfaceStyle }` closure never sees that, so on a phone set
+/// to Light it kept painting a white box under white text -- the unreadable settings page of 2026-12-06.
 enum Surface {
     #if os(macOS)
     static let groundColor = NSColor(name: "launcher.ground") { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(white: 0.155, alpha: 1) : NSColor(white: 0.93, alpha: 1) }
     static let ground = Color(nsColor: groundColor)
     static let box = Color(nsColor: NSColor(name: "launcher.box") { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(white: 0.215, alpha: 1) : .white })
+    static func groundS(_ scheme: ColorScheme) -> Color { scheme == .dark ? Color(nsColor: NSColor(white: 0.155, alpha: 1)) : Color(nsColor: NSColor(white: 0.93, alpha: 1)) }
+    static func boxS(_ scheme: ColorScheme) -> Color { scheme == .dark ? Color(nsColor: NSColor(white: 0.215, alpha: 1)) : .white }
     #elseif canImport(UIKit)
     static let ground = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.11, alpha: 1) : UIColor(white: 0.93, alpha: 1) })
     static let box = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.18, alpha: 1) : .white })
+    static func groundS(_ scheme: ColorScheme) -> Color { scheme == .dark ? Color(white: 0.11) : Color(white: 0.93) }
+    static func boxS(_ scheme: ColorScheme) -> Color { scheme == .dark ? Color(white: 0.18) : .white }
     #endif
 }
 
@@ -77,6 +86,9 @@ enum Surface {
 struct Box<Rows: View>: View {
     var inset = true
     @ViewBuilder let rows: Rows
+    /// The scheme the page hands down (the library's game page picks one for its backdrop), so a card is dark exactly
+    /// when the text drawn on it is light.
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(spacing: 0) {
@@ -87,7 +99,7 @@ struct Box<Rows: View>: View {
                 }
             }
         }
-        .background(Surface.box, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(Surface.boxS(scheme), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 
@@ -282,7 +294,12 @@ struct SettingLine: View, Equatable {
         HStack(spacing: 12) {
             RowLabel(icon: Symbols.rows[s.env] ?? "gearshape", changed: changed, changedHelp: "Changed. Tested default: \(defaultLabel)") {
                 HStack(spacing: 6) {
+                    // `layoutPriority(1)`: without it the control on the right takes its full width first and the
+                    // label is squeezed to the point where SwiftUI breaks inside a word -- "Console mode" came out as
+                    // "Consol / e / mode" on a 390 pt iPhone (reported 2026-12-06). The label now gets the space it asks
+                    // for, one line, and a too-long name shrinks slightly instead of breaking.
                     Text(s.label).opacity(fixedBy == nil ? 1 : 0.5)
+                        .lineLimit(1).minimumScaleFactor(0.85).layoutPriority(1)
                     if !s.note.isEmpty { InfoButton(title: s.label, text: s.note) }
                     if changed, resets {
                         Button("Reset") { set(s.def) }
