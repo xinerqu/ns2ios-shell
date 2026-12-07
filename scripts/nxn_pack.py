@@ -3583,14 +3583,12 @@ def main():
     say('done: %s (%.0f MB)' % (out_ipa, out_ipa.stat().st_size / 1048576))
     say('next: sign it with a sideloading tool (SideStore / Sideloadly / LiveContainer) and install it on the phone')
     if data_dir is not None:
-        # One copy: the folder as it stands goes into Documents (the host looks one level down for the image and takes the
-        # msl beside it). The two-copies way still works for someone who already does it that way, so it is said too -- but
-        # second, because dragging a folder is what a phone should ask of anyone.
-        say('the game files are NOT in the IPA: they are in %s, and go into the app once, from the Files app (on this '
-            'iPhone > %s > Documents):' % (data_dir, one(rows, 'name', tid)))
-        say('  copy the whole folder %s into Documents, as it is -- it holds romfs.img and msl, and the game takes both '
-            'from there' % data_dir.name)
-        say('  (or copy them apart: romfs.img to Documents itself, the msl folder to Documents, giving Documents/msl)')
+        # One copy: the folder as it stands goes into this app's folder (the host looks one level down for the image and
+        # takes the msl beside it). Naming that folder "Documents" would only be right under LiveContainer, and saying what
+        # is inside it explains what the player is not asking -- dragging the folder is the whole step.
+        say('the game files are NOT in the IPA: they are in %s, and go into the app once, from the Files app (this '
+            'app\'s own folder there, which LiveContainer names Documents):' % data_dir)
+        say('  copy the whole folder %s into it, as it stands' % data_dir.name)
         say('do it after the first launch, which makes the folders; after that the IPA alone can be reinstalled and '
             'updated without sending the game files again, and the phone says so if the copy is of another version')
     else:
