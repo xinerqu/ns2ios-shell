@@ -1458,7 +1458,11 @@ def step_gl_shaders(cap, out, gdir, tid, tools_dir):
         src = out / 'src'
         shutil.rmtree(out, ignore_errors=True); src.mkdir(parents=True)
         for (key, stage), (st, f, msl, where) in good.items(): shutil.copyfile(msl, src / ('%s_%s.metal' % (key, stage[0])))
-        tsv = ['# GL shaders (dm/gfx/tools/gl_shaders.py): key = sha256(GLSL source)[:16], Metal function gl_<key>_v / gl_<key>_f; '
+        # The first line is the ABI, and hle_gl.m refuses the whole table without it (sh_read_abi): it names the line it
+        # wants, and gl_shaders.py's own writer puts it there. 2026-12-07: this writer left it out, so every GL game packed
+        # on a Windows machine reported "GL shader table has an incompatible ABI", 0 entries, and drew nothing.
+        tsv = [G.TABLE_ABI,
+               '# GL shaders (dm/gfx/tools/gl_shaders.py): key = sha256(GLSL source)[:16], Metal function gl_<key>_v / gl_<key>_f; '
                'a: vertex inputs, u: default uniform block members (offset:type:count:stride), b: the block (slot:size), '
                't: combined samplers (slot:type), o: fragment outputs',
                '# source form (src/<key>_<v|f>.metal): the packing computer had no Apple Metal compiler, so the layer '
@@ -3575,8 +3579,14 @@ def main():
     say('done: %s (%.0f MB)' % (out_ipa, out_ipa.stat().st_size / 1048576))
     say('next: sign it with a sideloading tool (SideStore / Sideloadly / LiveContainer) and install it on the phone')
     if data_dir is not None:
+        # Two things to copy, and each one on its own: the image goes to Documents itself, the shader folder to a folder
+        # of that name. Dragging this whole folder into Documents puts them one level too deep, where nothing looks, so
+        # say it that way rather than naming the folder and hoping.
         say('the game files are NOT in the IPA: they are in %s, and go into the app once, from the Files app (on this '
-            'iPhone > %s > Documents): romfs.img, msl/ and aoc/ if there is one.' % (data_dir, one(rows, 'name', tid)))
+            'iPhone > %s > Documents):' % (data_dir, one(rows, 'name', tid)))
+        say('  1) romfs.img  ->  Documents itself, beside the app folders;  and')
+        say('  2) msl/ (a folder)  ->  Documents, so that Documents/msl holds the shader library')
+        say('copy those two separately; do not drag %s into Documents, which would put them one level too deep.' % data_dir.name)
         say('do it after the first launch, which makes the folders; after that the IPA alone can be reinstalled and '
             'updated without sending the game files again, and the phone says so if the copy is of another version')
     else:
