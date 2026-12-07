@@ -153,6 +153,9 @@ private struct LauncherView: View {
                     AdvancedNavRow(changed: advancedChangedCount, open: openAdvanced)
                 }
                 Box { MemoryAvailableRow() }
+                // The page's last line, as the library's page has it: the advanced list no longer carries its own copy
+                // (LauncherRow.swift ResetLine, 坤哥 2026-12-08).
+                ResetLine(m: m).padding(.top, 4)
             }
             .padding(.horizontal, 16).padding(.vertical, 16)
         }
@@ -174,10 +177,10 @@ private struct LauncherView: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Button(action: closeAdvanced) {
-                    Label("Back", systemImage: "chevron.left")
+                    Label(RowText.t("返回", "Back"), systemImage: "chevron.left")
                 }
-                .accessibilityLabel("Back to game settings")
-                Text("Advanced settings").font(.headline).lineLimit(1)
+                .accessibilityLabel(RowText.t("回到游戏设置", "Back to game settings"))
+                Text(RowText.t("高级设置", "Advanced settings")).font(.headline).lineLimit(1)
                 Spacer(minLength: 8)
             }
             .padding(.horizontal, 16).padding(.vertical, 12)

@@ -1,0 +1,171 @@
+diff --git a/dm/ios/Sources/LauncherUsers.swift b/dm/ios/Sources/LauncherUsers.swift
+--- a/dm/ios/Sources/LauncherUsers.swift
++++ b/dm/ios/Sources/LauncherUsers.swift
+@@ -140,7 +140,10 @@
+     @State private var users: [AccountUsers.Entry] = []
+     @State private var corrupt = false
+     @State private var selectedSlot = 0
+-    private let fixedEnv = AccountUsers.fixedEnvValue()
++    /// Read when the body is drawn, not once when the view is made: DM_USER is set by the game's start (and cleared by
++    /// nothing), so a value captured at init made the row stay "set in env.txt" — and its menu disabled — after one play
++    /// (坤哥 2026-12-08: the row would not open).
++    private var fixedEnv: String? { AccountUsers.fixedEnvValue() }
+ 
+     #if !os(macOS)
+     @State private var showingAdd = false
+@@ -159,24 +162,32 @@
+ 
+     var body: some View {
+         HStack(spacing: 12) {
+-            RowLabel(icon: "person.crop.circle", changed: fixedEnv == nil && selectedSlot > 0, changedHelp: "Non-default user selected") {
++            RowLabel(icon: "person.crop.circle", changed: fixedEnv == nil && selectedSlot > 0,
++                     changedHelp: RowText.t("选了非默认玩家", "Non-default user selected")) {
+                 HStack(spacing: 6) {
+-                    Text("User").opacity(fixedEnv == nil ? 1 : 0.5)
++                    Text(RowText.t("玩家", "User")).opacity(fixedEnv == nil ? 1 : 0.5)
++                    // The info button is not disabled with the menu: it explains the row, it does not change anything,
++                    // and a locked row is exactly when a player wants to read why (坤哥 2026-12-08: the "!" did nothing).
+                     InfoButton(
+-                        title: "User",
+-                        text: "Chooses who plays when the game starts. Each user keeps separate account save data and cloud sync; games that show an in-game user picker see all users together."
++                        title: RowText.t("玩家", "User"),
++                        text: RowText.t("选择这一局由谁玩。每个玩家有自己的账号存档和云同步；游戏里的用户选择界面会看到所有人。",
++                                        "Chooses who plays when the game starts. Each user keeps separate account save data and cloud sync; games that show an in-game user picker see all users together.")
+                     )
+                 }
+                 if fixedEnv != nil {
+                     #if os(macOS)
+-                    Text("Set at launch or by an env file (User \(selectedSlot + 1))").font(.footnote).foregroundStyle(.secondary)
++                    Text(RowText.t("由启动参数或环境变量文件指定（第 \(selectedSlot + 1) 号玩家）",
++                                   "Set at launch or by an env file (User \(selectedSlot + 1))")).font(.footnote).foregroundStyle(.secondary)
+                     #else
+-                    Text("Set in env.txt (User \(selectedSlot + 1))").font(.footnote).foregroundStyle(.secondary)
++                    Text(RowText.t("由 env.txt 指定（第 \(selectedSlot + 1) 号玩家）",
++                                   "Set in env.txt (User \(selectedSlot + 1))")).font(.footnote).foregroundStyle(.secondary)
+                     #endif
+                 } else if corrupt {
+-                    Text("User list could not be read; using User 1.").font(.footnote).foregroundStyle(.secondary)
++                    Text(RowText.t("玩家列表读不出来；先用第 1 号玩家。",
++                                   "User list could not be read; using User 1.")).font(.footnote).foregroundStyle(.secondary)
+                 } else if selectedSlot > 0 || users.count > 1 {
+-                    Text("User \(selectedSlot + 1) of \(users.count)").font(.footnote).foregroundStyle(.secondary)
++                    Text(RowText.t("第 \(selectedSlot + 1) 号玩家，共 \(users.count) 个",
++                                   "User \(selectedSlot + 1) of \(users.count)")).font(.footnote).foregroundStyle(.secondary)
+                 }
+                 #if !os(macOS)
+                 if !errorNote.isEmpty {
+@@ -201,37 +212,51 @@
+                 if !corrupt {
+                     Divider()
+                     if users.count < AccountUsers.maxUsers {
+-                        Button("Add User…", action: beginAdd)
++                        Button(RowText.t("新增玩家…", "Add User…"), action: beginAdd)
+                     }
+-                    Button("Rename…", action: beginRename)
++                    Button(RowText.t("改名…", "Rename…"), action: beginRename)
+                 }
+                 #if os(macOS)
+                 if let dir = AccountUsers.saveDir(slot: selectedSlot) {
+                     Divider()
+-                    Button("Show Save in Finder") { showSaveInFinder(dir) }
++                    Button(RowText.t("在访达里显示存档", "Show Save in Finder")) { showSaveInFinder(dir) }
+                 }
+                 #endif
+             } label: {
+-                Text(activeLabel)
++                // A menu that reads as one: the name, a chevron, and enough padding to hit with a thumb. Before, the label
++                // was the bare name in `.fixedSize()`, and a tap between the glyph and the text did nothing
++                // (坤哥 2026-12-08: "User … how you click it and nothing happens").
++                HStack(spacing: 4) {
++                    Text(activeLabel).lineLimit(1)
++                    Image(systemName: "chevron.up.chevron.down")
++                        .font(.system(size: 10, weight: .semibold))
++                        .foregroundStyle(.secondary)
++                        .accessibilityHidden(true)
++                }
++                .padding(.horizontal, 10).padding(.vertical, 6)
++                .background(.quaternary.opacity(0.55), in: Capsule())
++                .contentShape(.rect)
+             }
++            .menuStyle(.borderlessButton)
+             .fixedSize()
+-            .disabled(fixedEnv != nil || checking)
++            .disabled(fixedEnv != nil || checking || corrupt)
+         }
+         .onAppear(perform: reload)
+         #if os(macOS)
+         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in reload() }
+         #else
+-        .alert("Add User", isPresented: $showingAdd) {
+-            TextField("Name (optional)", text: $nameInput)
+-            Button("Add", action: commitAddIOS)
+-            Button("Cancel", role: .cancel) {}
++        .alert(RowText.t("新增玩家", "Add User"), isPresented: $showingAdd) {
++            TextField(RowText.t("名字（可留空）", "Name (optional)"), text: $nameInput)
++            Button(RowText.t("新增", "Add"), action: commitAddIOS)
++            Button(RowText.t("取消", "Cancel"), role: .cancel) {}
+         } message: {
+-            Text("Up to 32 UTF-8 bytes. Leave blank for Player \(nextFreeNumber()).")
+-        }
+-        .alert("Rename User \(selectedSlot + 1)", isPresented: $showingRename) {
+-            TextField("Name (blank for default)", text: $nameInput)
+-            Button("Save", action: commitRenameIOS)
+-            Button("Cancel", role: .cancel) {}
++            Text(RowText.t("最多 32 个 UTF-8 字节。留空就是「第 \(nextFreeNumber()) 号玩家」。",
++                           "Up to 32 UTF-8 bytes. Leave blank for Player \(nextFreeNumber())."))
++        }
++        .alert(RowText.t("给第 \(selectedSlot + 1) 号玩家改名", "Rename User \(selectedSlot + 1)"), isPresented: $showingRename) {
++            TextField(RowText.t("名字（留空则用默认名）", "Name (blank for default)"), text: $nameInput)
++            Button(RowText.t("保存", "Save"), action: commitRenameIOS)
++            Button(RowText.t("取消", "Cancel"), role: .cancel) {}
+         } message: {
+             Text(renamePromptText())
+         }
+@@ -252,13 +277,15 @@
+     }
+ 
+     private func renamePromptText() -> String {
+-        let base = "Up to 32 UTF-8 bytes. Leave blank for \(selectedSlot == 0 ? "Player" : "Player \(selectedSlot + 1)")."
++        let who = selectedSlot == 0 ? RowText.t("第 1 号玩家", "Player") : RowText.t("第 \(selectedSlot + 1) 号玩家", "Player \(selectedSlot + 1)")
++        var base = RowText.t("最多 32 个 UTF-8 字节。留空就用 \(who)。", "Up to 32 UTF-8 bytes. Leave blank for \(who).")
+         if selectedSlot == 0, let nick = getenv("DM_NICK"), nick[0] != 0 {
+-            return base + " DM_NICK in the environment currently overrides User 1."
++            base += RowText.t("当前 DM_NICK 会覆盖第 1 号玩家的名字。", " DM_NICK in the environment currently overrides User 1.")
+         }
+         return base
+     }
+ 
++    // The Mac window's own dialogs stay English: they are AppKit alerts this row only shows on the desktop.
+     #if os(macOS)
+     private func beginAdd() {
+         let alert = NSAlert()
+@@ -340,11 +367,12 @@
+     private func commitAddIOS() {
+         let trimmed = nameInput.trimmingCharacters(in: .whitespacesAndNewlines)
+         if !trimmed.isEmpty && !AccountUsers.isValidNickname(trimmed) {
+-            errorNote = "Names must be 1 to 32 UTF-8 bytes without control characters."
++            errorNote = RowText.t("名字必须是 1 到 32 个 UTF-8 字节，且不含控制字符。",
++                                  "Names must be 1 to 32 UTF-8 bytes without control characters.")
+             return
+         }
+         guard let slot = AccountUsers.addUser(name: trimmed.isEmpty ? nil : trimmed) else {
+-            errorNote = "The user could not be saved."
++            errorNote = RowText.t("这个玩家存不下来。", "The user could not be saved.")
+             return
+         }
+         AccountUsers.select(slot)
+@@ -354,11 +382,12 @@
+     private func commitRenameIOS() {
+         let trimmed = nameInput.trimmingCharacters(in: .whitespacesAndNewlines)
+         if !trimmed.isEmpty && !AccountUsers.isValidNickname(trimmed) {
+-            errorNote = "Names must be 1 to 32 UTF-8 bytes without control characters."
++            errorNote = RowText.t("名字必须是 1 到 32 个 UTF-8 字节，且不含控制字符。",
++                                  "Names must be 1 to 32 UTF-8 bytes without control characters.")
+             return
+         }
+         guard AccountUsers.rename(slot: selectedSlot, name: trimmed.isEmpty ? nil : trimmed) else {
+-            errorNote = "The name could not be saved."
++            errorNote = RowText.t("这个名字存不下来。", "The name could not be saved.")
+             return
+         }
+         reload()

@@ -1,8 +1,33 @@
 diff --git a/dm/ios/Sources/LauncherRow.swift b/dm/ios/Sources/LauncherRow.swift
 --- a/dm/ios/Sources/LauncherRow.swift
 +++ b/dm/ios/Sources/LauncherRow.swift
-@@ -61,14 +61,23 @@
+@@ -59,16 +59,48 @@
+     }
+ }
  
++/// What a settings page says, in the phone's language. One copy for the three front ends that draw rows: the library's
++/// game page (Library.swift), the one-game launcher (Launcher.swift) and the Mac window (dm/mac/Launcher.swift) -- the
++/// last one does not compile Library.swift, so the helper cannot live there.
++enum RowText {
++    static var chinese: Bool { (Locale.preferredLanguages.first ?? "en").lowercased().hasPrefix("zh") }
++    static func t(_ zh: String, _ en: String) -> String { chinese ? zh : en }
++
++    /// A section's name as a page shows it. The names come from dm/games/settings.tsv in English; a page in Chinese says
++    /// them in Chinese rather than leaving four English words on an otherwise Chinese screen (坤哥 2026-12-08).
++    static func section(_ name: String) -> String {
++        guard chinese else { return name }
++        switch name {
++        case "Game": return "游戏"
++        case "Controls": return "操作"
++        case "Performance": return "性能"
++        case "Shaders": return "着色器"
++        case "Network": return "网络"
++        case "Env file", "Env files": return "环境变量文件"
++        default: return name
++        }
++    }
++}
++
  /// The window/screen surfaces, as the Switch's home menu has them: boxes raised in white on a light grey ground,
  /// or dark grey cards on near-black in dark mode.
 +///
@@ -25,26 +50,42 @@ diff --git a/dm/ios/Sources/LauncherRow.swift b/dm/ios/Sources/LauncherRow.swift
      #endif
  }
  
-@@ -77,6 +86,9 @@
+@@ -77,6 +109,22 @@
  struct Box<Rows: View>: View {
      var inset = true
      @ViewBuilder let rows: Rows
 +    /// The scheme the page hands down (the library's game page picks one for its backdrop), so a card is dark exactly
 +    /// when the text drawn on it is light.
 +    @Environment(\.colorScheme) private var scheme
++
++    /// White on a phone, whatever the page's scheme: 坤哥 2026-12-08 -- the settings rows came out as white cards on one
++    /// page, dark cards on another and bare text on a third, and "black on white" was the one that read best. A card is
++    /// therefore white and its text dark everywhere (the `.environment(\.colorScheme, .light)` below), including on the
++    /// library's game page, whose backdrop may be dark: dark page, white cards, black text -- one style, no transparency.
++    /// macOS keeps the system's own light/dark cards, which is what its settings window has always looked like.
++    private var card: Color {
++        #if os(macOS)
++        Surface.boxS(scheme)
++        #else
++        .white
++        #endif
++    }
  
      var body: some View {
          VStack(spacing: 0) {
-@@ -87,7 +99,7 @@
+@@ -87,7 +135,10 @@
                  }
              }
          }
 -        .background(Surface.box, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-+        .background(Surface.boxS(scheme), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
++        #if !os(macOS)
++        .environment(\.colorScheme, .light)
++        #endif
++        .background(card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
      }
  }
  
-@@ -285,7 +297,12 @@
+@@ -285,18 +336,31 @@
          HStack(spacing: 12) {
              RowLabel(icon: Symbols.rows[s.env] ?? "gearshape", changed: changed, changedHelp: "Changed. Tested default: \(defaultLabel)") {
                  HStack(spacing: 6) {
@@ -56,4 +97,156 @@ diff --git a/dm/ios/Sources/LauncherRow.swift b/dm/ios/Sources/LauncherRow.swift
 +                        .lineLimit(1).minimumScaleFactor(0.85).layoutPriority(1)
                      if !s.note.isEmpty { InfoButton(title: s.label, text: s.note) }
                      if changed, resets {
-                         Button("Reset") { set(s.def) }
+-                        Button("Reset") { set(s.def) }
++                        // A glyph, not the word "Reset": in a settings column the word was given 40 pt and broke into one
++                        // letter per line ("R / e / s / e / t", 坤哥 2026-12-08). A symbol cannot wrap, and the label it
++                        // needs is in the accessibility text.
++                        Button { set(s.def) } label: {
++                            Image(systemName: "arrow.counterclockwise").font(.caption.weight(.semibold))
++                                .frame(width: 22, height: 22)
++                                .contentShape(.rect)
++                        }
+                             #if os(macOS)
+                             .buttonStyle(.link)
+-                            .help("Tested default: \(defaultLabel)")
++                            .help(RowText.t("恢复测试默认值：\(defaultLabel)", "Tested default: \(defaultLabel)"))
+                             #else
+                             .buttonStyle(.plain).foregroundStyle(.tint)
++                            .padding(-4)
+                             #endif
+-                            .font(.callout)
+-                            .accessibilityLabel("Reset \(s.label) to its tested default, \(defaultLabel)")
++                            .accessibilityLabel(RowText.t("把\(s.label)恢复成测试默认值 \(defaultLabel)",
++                                                          "Reset \(s.label) to its tested default, \(defaultLabel)"))
+                             .transition(.opacity)
+                     }
+                 }
+@@ -681,23 +745,29 @@
+     }
+ }
+ 
+-/// The navigation row on the main page that pushes into the secondary Advanced settings list.
++/// The navigation row on the main page that pushes into the secondary Advanced settings list — or, on a page that has no
++/// second level (the library's game page), the row that opens and closes that list in place. `opened` flips the chevron and
++/// is what says the same tap closes it again (坤哥 2026-12-08: a second "hide" button at the far bottom was hard to reach and
++/// cut off, and one row that toggles needs no second control).
+ struct AdvancedNavRow: View {
+     let changed: Int
++    var opened = false
+     let open: () -> Void
+ 
+     var body: some View {
+         Button(action: open) {
+             HStack(spacing: 10) {
+                 RowSymbol(name: "slider.horizontal.3").foregroundStyle(changed > 0 ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary)).frame(width: 20)
+-                Text("Advanced settings")
++                Text(RowText.t("高级设置", "Advanced settings"))
++                    .lineLimit(1).minimumScaleFactor(0.85)
+                 Spacer(minLength: 8)
+                 if changed > 0 {
+-                    Text(changed == 1 ? "1 changed" : "\(changed) changed")
++                    Text(RowText.t(changed == 1 ? "改了 1 项" : "改了 \(changed) 项",
++                                   changed == 1 ? "1 changed" : "\(changed) changed"))
+                         .foregroundStyle(.secondary)
+                         .contentTransition(.numericText(value: Double(changed)))
+                 }
+-                Image(systemName: "chevron.right")
++                Image(systemName: opened ? "chevron.down" : "chevron.right")
+                     .font(.system(size: 11, weight: .semibold))
+                     .foregroundStyle(.tertiary)
+                     .accessibilityHidden(true)
+@@ -707,7 +777,28 @@
+         }
+         .buttonStyle(PressRow())
+         .animation(.snappy(duration: 0.2), value: changed)
+-        .accessibilityHint("Opens advanced settings")
++        .accessibilityHint(RowText.t(opened ? "收起高级设置" : "展开高级设置",
++                                     opened ? "Closes advanced settings" : "Opens advanced settings"))
++    }
++}
++
++/// The line under a page's settings: back to the game's tested defaults, and where a changed choice is kept.
++/// One line at the bottom of the main list, as it always was (坤哥 2026-12-08): the advanced list had its own copy of the
++/// button, in English, under a page that was already in the phone's language.
++struct ResetLine: View {
++    @ObservedObject var m: LauncherModel
++
++    var body: some View {
++        HStack(spacing: 10) {
++            Button(RowText.t("恢复测试默认值", "Reset to tested defaults")) { m.reset() }
++                .font(.footnote.weight(.semibold))
++                .disabled(!m.changed)
++                .fixedSize()
++            Spacer(minLength: 8)
++            Text(RowText.t("改动在点 PLAY 时保存", "Saved when you press PLAY"))
++                .font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
++                .lineLimit(1).minimumScaleFactor(0.8)
++        }
+     }
+ }
+ 
+@@ -875,6 +966,18 @@
+         }
+         #endif
+         if let res = Bundle.main.resourcePath { paths.append(res + "/dm/env.txt") }
++        #if !os(macOS)
++        // A library package keeps each game's env file inside its own framework, not in the app's Resources (the one-game
++        // package does put it in Resources/dm/env.txt, which the line above reads). Without this the list was empty on
++        // every library game even though the file was there and its variables were in effect (坤哥 2026-12-08).
++        if let fws = Bundle.main.privateFrameworksURL {
++            let found = (try? FileManager.default.contentsOfDirectory(atPath: fws.path)) ?? []
++            for name in found.sorted() where name.hasPrefix("DmGame") && name.hasSuffix(".framework") {
++                let p = fws.appendingPathComponent(name).appendingPathComponent("dm/env.txt").path
++                if FileManager.default.fileExists(atPath: p) { paths.append(p) }
++            }
++        }
++        #endif
+         var taken = Set<String>()
+         return paths.compactMap { path in
+             guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
+@@ -914,18 +1017,18 @@
+         VStack(alignment: .leading, spacing: 0) {
+             ForEach(Array(sections.enumerated()), id: \.element) { i, section in
+                 let rows = m.rows(in: section, basic: false)
+-                Text(section).font(.headline).padding(.leading, 10).padding(.top, i == 0 ? 4 : 24).padding(.bottom, 8)
++                Text(RowText.section(section)).font(.headline).padding(.leading, 10).padding(.top, i == 0 ? 4 : 24).padding(.bottom, 8)
+                 Box {
+                     ForEach(rows) { SettingLine($0, m).equatable() }
+                     if peersInControls && section == "Controls" { LanPeersRow(m: m) }
+                 }
+             }
+             if showPeers && !peersInControls {
+-                Text("Network").font(.headline).padding(.leading, 10).padding(.top, sections.isEmpty ? 4 : 24).padding(.bottom, 8)
++                Text(RowText.section("Network")).font(.headline).padding(.leading, 10).padding(.top, sections.isEmpty ? 4 : 24).padding(.bottom, 8)
+                 Box { LanPeersRow(m: m) }
+             }
+             if !files.isEmpty {
+-                Text(files.count == 1 ? "Env file" : "Env files").font(.headline).padding(.leading, 10).padding(.top, 24).padding(.bottom, 8)
++                Text(RowText.section(files.count == 1 ? "Env file" : "Env files")).font(.headline).padding(.leading, 10).padding(.top, 24).padding(.bottom, 8)
+                 ForEach(Array(files.enumerated()), id: \.offset) { i, file in
+                     Box {
+                         ForEach(file.lines, id: \.key) { line in
+@@ -955,16 +1058,10 @@
+                     .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, i == files.count - 1 ? 0 : 12)
+                 }
+             }
+-            Button("Reset to Tested Defaults") { m.reset() }
+-                #if os(macOS)
+-                .controlSize(.small)
+-                .help("Every setting goes back to what this game was tested with. Your choices are forgotten when you press Play.")
+-                #else
+-                .buttonStyle(.bordered)
+-                #endif
+-                .disabled(!m.changed)
+-                .frame(maxWidth: .infinity).padding(.top, 20)
+-        }
+-        .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 20)
+-    }
+-}
++            // No reset button here any more: the main list's last line has it, in the page's language, and a second copy at
++            // the bottom of a long list was both redundant and hard to reach (坤哥 2026-12-08). The extra bottom padding
++            // keeps the last row clear of the home indicator.
++        }
++        .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 40)
++    }
++}

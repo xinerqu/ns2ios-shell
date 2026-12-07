@@ -141,7 +141,7 @@ diff --git a/dm/ios/Sources/Launcher.swift b/dm/ios/Sources/Launcher.swift
      }
  
      private func header(icon size: CGFloat) -> some View {
-@@ -184,36 +134,40 @@
+@@ -184,50 +134,57 @@
              VStack(spacing: 12) {
                  Box {
                      ForEach(m.settings.filter { $0.basic && m.visible($0) }) { SettingLine($0, m).equatable() }
@@ -185,6 +185,9 @@ diff --git a/dm/ios/Sources/Launcher.swift b/dm/ios/Sources/Launcher.swift
 -                    }
 -                }
 +                Box { MemoryAvailableRow() }
++                // The page's last line, as the library's page has it: the advanced list no longer carries its own copy
++                // (LauncherRow.swift ResetLine, 坤哥 2026-12-08).
++                ResetLine(m: m).padding(.top, 4)
              }
              .padding(.horizontal, 16).padding(.vertical, 16)
          }
@@ -203,7 +206,17 @@ diff --git a/dm/ios/Sources/Launcher.swift b/dm/ios/Sources/Launcher.swift
      }
  
      private var advancedPage: some View {
-@@ -227,7 +181,7 @@
+         VStack(spacing: 0) {
+             HStack(spacing: 10) {
+                 Button(action: closeAdvanced) {
+-                    Label("Back", systemImage: "chevron.left")
+-                }
+-                .accessibilityLabel("Back to game settings")
+-                Text("Advanced settings").font(.headline).lineLimit(1)
++                    Label(RowText.t("返回", "Back"), systemImage: "chevron.left")
++                }
++                .accessibilityLabel(RowText.t("回到游戏设置", "Back to game settings"))
++                Text(RowText.t("高级设置", "Advanced settings")).font(.headline).lineLimit(1)
                  Spacer(minLength: 8)
              }
              .padding(.horizontal, 16).padding(.vertical, 12)
@@ -212,7 +225,7 @@ diff --git a/dm/ios/Sources/Launcher.swift b/dm/ios/Sources/Launcher.swift
              .overlay(alignment: .bottom) { Divider() }
              ScrollView {
                  AdvancedSettingsContent(m: m)
-@@ -307,6 +261,25 @@
+@@ -307,6 +264,25 @@
      }
  }
  
@@ -238,7 +251,7 @@ diff --git a/dm/ios/Sources/Launcher.swift b/dm/ios/Sources/Launcher.swift
  // Shows the launcher over the root view controller and calls done once the settings are in the environment; false (done is not called) when there is no launcher
  @_cdecl("dm_show_launcher")
  public func dmShowLauncher(_ viewController: UnsafeMutableRawPointer, _ done: @convention(c) () -> Void) -> Bool {
-@@ -314,7 +287,13 @@
+@@ -314,7 +290,13 @@
      let dir = getenv("DM_APP_DM").map { URL(fileURLWithPath: String(cString: $0)) } ?? Bundle.main.resourceURL?.appendingPathComponent("dm")
      guard let url = dir?.appendingPathComponent("launcher.json"), let data = try? Data(contentsOf: url) else { return false }
      guard let file = try? JSONDecoder().decode(SettingsFile.self, from: data), !file.settings.isEmpty else { fputs("[RED] launcher: dm/launcher.json cannot be read; starting the game\n", stderr); return false }
@@ -253,7 +266,7 @@ diff --git a/dm/ios/Sources/Launcher.swift b/dm/ios/Sources/Launcher.swift
      gameMenuModel = model   // the in-game menu shows and saves the same choices (GameMenu.swift)
      if ProcessInfo.processInfo.environment["DM_LAUNCHER"] == "0" { fputs("launcher: off (DM_LAUNCHER=0)\n", stderr); model.apply(persist: false); return false }
      let parent = Unmanaged<UIViewController>.fromOpaque(viewController).takeUnretainedValue()
-@@ -322,14 +301,15 @@
+@@ -322,14 +304,15 @@
      let view = LauncherView(m: model) {
          guard let h = host else { return }
          model.apply()

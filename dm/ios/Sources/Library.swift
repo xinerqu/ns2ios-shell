@@ -1187,10 +1187,25 @@ private struct GameDetail: View {
     private var right: some View {
         // 窄屏时外层已经是一个 ScrollView（body 里），这里再套一层会互相抢手势、滚不动。
         Group {
-            if narrow { rightContent } else { ScrollView { rightContent } }
+            if narrow {
+                rightContent
+            } else {
+                // 展开高级设置之后把视图滚到它那里：否则它的第一行正好贴在被折起来的那一行的位置，玩家看不出多了东西，
+                // 也不知道该往下滑（坤哥 2026-12-08）。
+                ScrollViewReader { proxy in
+                    ScrollView { rightContent }
+                        .onChange(of: showAdvanced) { _, open in
+                            guard open else { return }
+                            withAnimation(.snappy(duration: 0.3)) { proxy.scrollTo(Self.advancedAnchor, anchor: .top) }
+                        }
+                }
+            }
         }
         .scrollDismissesKeyboard(.interactively)
     }
+
+    /// 展开的那一摞的锚点（见 right 里的 scrollTo）。
+    private static let advancedAnchor = "advanced-settings"
 
     @ViewBuilder private var rightContent: some View {
         // 和单文件页同一套内容：先「谁在玩 / 云存档 / 两个预热行」（GameExtras 自带卡片），
@@ -1207,32 +1222,34 @@ private struct GameDetail: View {
             } else {
                 // 必须走带 @ObservedObject 的那个视图：模型存在 @State 里时**不会**订阅它的变更，
                 // 点开关只改了模型、界面永不重绘 —— 2026-12-06「所有设置都改不了」就是这么来的。
-                GameOptions(m: m, ink: ink)
+                GameOptions(m: m)
             }
             if advancedRows > 0 {
-                // 没有非基本项的游戏（少数小型游戏）不画这一行，免得点开是空的
+                // 没有非基本项的游戏（少数小型游戏）不画这一行，免得点开是空的。
+                // 点一次展开、再点同一行收起（chevron 跟着翻），不再在长列表最底部另放一个「收起」按钮：
+                // 那个按钮离手远、又容易被滚动内容截掉（坤哥 2026-12-08）。
                 Box(inset: false) {
-                    AdvancedNavRow(changed: advancedChanged) {
-                        if reduceMotion { showAdvanced = true }
-                        else { withAnimation(.snappy(duration: 0.24, extraBounce: 0)) { showAdvanced = true } }
+                    AdvancedNavRow(changed: advancedChanged, opened: showAdvanced) {
+                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.24, extraBounce: 0)) {
+                            showAdvanced.toggle()
+                        }
                     }
                 }
                 .padding(.top, 10)
+                .id(Self.advancedAnchor)
             }
             if showAdvanced {
                 // 就地展开而不是 push：库页的返回箭头是整页的「回库」，push 一层会让它变成「回设置」。
-                VStack(alignment: .leading, spacing: 0) {
-                    AdvancedSettingsContent(m: m)
-                    Button(LibText.t("收起高级设置", "Hide advanced settings")) {
-                        if reduceMotion { showAdvanced = false }
-                        else { withAnimation(.snappy(duration: 0.24, extraBounce: 0)) { showAdvanced = false } }
-                    }
-                    .font(.footnote.weight(.semibold)).foregroundStyle(ink)
-                    .frame(maxWidth: .infinity).padding(.top, 4)
-                }
-                .padding(.top, 8)
+                AdvancedSettingsContent(m: m)
+                    .padding(.top, 8)
             }
+            // 恢复默认值与「改动在点 PLAY 时保存」：整页的最后一行，和单文件页同一处、同一句话（LauncherRow.swift ResetLine）。
+            ResetLine(m: m)
+                .foregroundStyle(ink)
+                .padding(.top, 12)
         }
+        // 底部留出空间：最后一个可点的行不能贴着滚动边缘（坤哥 2026-12-08：收起的按钮下半截点不到）。
+        Color.clear.frame(height: 32)
         // 金手指**不再**放这里：库页底部已经有独立的「金手指」按钮，这里是重复入口，去掉
     }
 
@@ -1255,7 +1272,6 @@ private struct GameDetail: View {
 /// 不订阅它的 `objectWillChange`，于是拨开关、拖滑块都只改了模型值，界面一次都不重画（坤哥 2026-12-06 报障）。
 private struct GameOptions: View {
     @ObservedObject var m: LauncherModel
-    let ink: Color
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -1263,35 +1279,27 @@ private struct GameOptions: View {
             // （AdvancedSettingsContent，和单文件页二级页同一个视图），2026-12-08 起两页的分层一致。
             // 之前是「全部平铺、不分层」（坤哥 2026-11-08：没必要放二级目录），那是当时只有这一页要把所有东西都摆出来；
             // 现在两页共用一套分层，库页不再显得比单文件页少东西，也不再显得多东西。
+            // 标题用 .primary/.secondary 而不是页面的 ink：卡片（Box）在 iOS 上固定白底、并把 colorScheme 定成 light，
+            // 所以卡片上的字一定是深的；用页面的 ink 会在亮背景时为黑（对）、暗背景时为白（白字压白卡，看不见）。
             ForEach(m.sections, id: \.self) { section in
                 let rows = m.rows(in: section, basic: true)
                 if !rows.isEmpty {
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text(section).font(.subheadline.weight(.bold)).foregroundStyle(ink)
-                            Spacer(minLength: 0)
-                            Text("\(rows.count)").font(.caption2.weight(.semibold)).foregroundStyle(ink.opacity(0.75))
-                        }
-                        .padding(.top, 10).padding(.bottom, 2)
-                        ForEach(rows) { row in
-                            SettingLine(row, m).equatable().padding(.vertical, 2)
-                            Divider().overlay(ink.opacity(0.12))
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(RowText.section(section)).font(.subheadline.weight(.bold)).foregroundStyle(.primary)
+                            .padding(.top, 10)
+                        // 卡片和单文件页一样（Box ⇒ 白底黑字，见 LauncherRow.swift 的 Box）：
+                        // 以前这里的行直接画在页面背景上，没有卡片，于是同一个 App 里三种底（白卡、灰卡、透明）并存
+                        // （坤哥 2026-12-08：统一成白底黑字）。
+                        Box {
+                            ForEach(rows) { row in SettingLine(row, m).equatable() }
                         }
                     }
                 }
             }
-            HStack {
-                Button(LibText.t("恢复测试默认值", "Reset to tested defaults")) {
-                    withAnimation { m.reset() }
-                }
-                .font(.footnote.weight(.semibold)).foregroundStyle(ink).disabled(!m.changed)
-                Spacer(minLength: 0)
-                Text(LibText.t("改动在点 PLAY 时保存", "Saved when you press PLAY"))
-                    .font(.caption2.weight(.semibold)).foregroundStyle(ink)
-            }
-            .padding(.top, 4)
+            // 恢复默认值那一行留在页面最底部（和单文件页一样），见 rightContent 末尾的 ResetLine：
+            // 它原来在这里，一改语言就被挤成竖排的单字「R / e / s / e / t」（坤哥 2026-12-08）。
         }
-        .padding(.bottom, 24)
+        .padding(.bottom, 0)
     }
 }
 
