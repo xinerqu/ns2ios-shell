@@ -38,9 +38,9 @@ cannot do the job the packer says so in one line and falls back to the source ro
 | **2** | Press **Check and download**. The shell zip, the five tools and the packer's source land in `ns2ios-packer-data\versions\v0.0.00xx\`. |
 | **3** | The **Python** row finds your interpreter by itself; if it does not, press **Browse…**. Then press **Install deps** once — the packages go into that interpreter and nothing else. |
 | **4** | Pick the game folder (the one holding the NSP/XCI), your `prod.keys`, and an **output folder**. Leave Library mode ticked, which it is by default. |
-| **5** | Press **Start packing**. Every step and its output appear in the log. The output folder ends up with **two things**: `ns2ios\` (the game data, several GB) and `ns2ios.ipa` (tens of MB). |
+| **5** | Press **Start packing**. Every step and its output appear in the log. The output folder ends up with **two things**: the game data (several GB, in `ns2ios\` for a library build or `<game>_data\` for a one-game build) and the IPA (tens of MB). |
 | **6** | Install `ns2ios.ipa` (SideStore, [Sideloadly](#notes-and-caveats) — which drops an entitlement, see the notes — or LiveContainer). The first launch compiles the shaders once, with a progress page. |
-| **7** | Copy the whole `ns2ios` folder into the **root of the Files app** (the app creates that folder there on its first launch). |
+| **7** | Copy the game data in, once: the whole `ns2ios` folder into the **root of the Files app** for a library build, or `romfs.img` and `msl\` from `<game>_data\` into the app's own folder under Files for a one-game build (the folders exist after the first launch). |
 
 **What an install looks like**: the app is called `ns2ios`, and on its first launch it creates a folder of its own in
 the Files app, named after the app. The games themselves (RomFS, shader libraries, DLC) live in Files → `ns2ios` →
@@ -245,7 +245,10 @@ Every other game on the supported list packs and plays from its own files, LÖVE
 
 ## Notes and caveats
 
-- **The IPA contains your game files.** It is for your own use; do not distribute it.
+- **The IPA never contains your game files.** They are written beside it, in `<game>_data\`, and copied to the phone
+  once from the Files app; that is how a 15 GB game installs as a 40 MB app and why reinstalling, or repacking the same
+  game after a shell update, sends nothing again. Keep the IPA for your own use; it is the shell and your game's code,
+  not the game's files.
 - **The memory limit is about 3.4 GB, and the shell asks to raise it.** Without the `increased-memory-limit` entitlement iOS
   allows a process about 3,375 MB, while the emulated game alone asks for 3,285 MiB, so a big title sits right against the
   wall — and going over it is a **memory kill with no crash log**, not a crash. The shell is signed ad hoc at build time with

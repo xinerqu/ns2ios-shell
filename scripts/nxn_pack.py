@@ -2641,9 +2641,9 @@ def text_tables_to_lf(root):
     return n
 
 
-def shader_library(msl_dir, app):
+def shader_library(msl_dir, app, into='msl'):
     """The app's copy of the game's shader library (whose folder name is the chain version the shell reads at run time), and
-    the number of shaders in it.
+    the number of shaders in it. into names the subfolder it goes into (a one-game package's data folder passes '').
 
     One file, <app>/msl/b-<chain>.img (dm/tools/shader_lib.py), the shape upstream's iOS build packs: the host reads it in
     place with one descriptor and maps only a shader's pages, and the app carries a thousand fewer files to copy at install.
@@ -2655,12 +2655,13 @@ def shader_library(msl_dir, app):
     """
     sys.path.insert(0, str(TOOLS))
     import romfs, shader_lib
-    (app / 'msl').mkdir(parents=True, exist_ok=True)
+    base = (app / into) if into else app
+    base.mkdir(parents=True, exist_ok=True)
     n = len(list(msl_dir.glob('*_b.metallib')))
     if not n:
-        shutil.copytree(msl_dir, app / 'msl' / msl_dir.name)
+        shutil.copytree(msl_dir, base / msl_dir.name)
         return 0
-    dst = app / 'msl' / (msl_dir.name + '.img')
+    dst = base / (msl_dir.name + '.img')
     want = shader_lib.app_files(msl_dir)
     got = shader_lib.subset(msl_dir, dst)
     with romfs.scandir(str(dst)) as it: have = {e.name for e in it}
@@ -2672,8 +2673,15 @@ def shader_library(msl_dir, app):
     return n
 
 
-def step_assemble(shell, stage, game, patched, mods, gdir, rows, name, version, tid, msl_dir, work, aoc_dir=None):
-    """Unpack the shell and put the game into it: guest library, MSL source, RomFS, tables, icon, identity."""
+def step_assemble(shell, stage, game, patched, mods, gdir, rows, name, version, tid, msl_dir, work, aoc_dir=None,
+                  data_dir=None):
+    """Unpack the shell and put the game into it: guest library, MSL source, RomFS, tables, icon, identity.
+
+    data_dir, when given, is where the game data is written instead of the app: the RomFS image, the shader library and
+    the add-on content, which are the multi-GB part of a package and change only with the game, never with the shell. The
+    app carries the image's identity in their place (dm/host/romfs_identity.h). A library build passes none: its
+    preparation step needs the image in the stage, and shell_game_pack.py moves the data out of the package.
+    """
     # Move a previous stage aside instead of deleting it: this environment counts file deletions and refuses to go past a
     # threshold, which a 5000-file app tree trips instantly. Renaming keeps the build going; the old tree is reported so it
     # can be deleted by hand (it is several GB because the RomFS is copied into it).
@@ -2715,17 +2723,50 @@ def step_assemble(shell, stage, game, patched, mods, gdir, rows, name, version, 
             if s.is_file(): shutil.copyfile(s, A / 'dm' / s.name)
 
     # shader libraries: the directory name is the chain version, which the shell reads at run time
+    data_msl = (data_dir / 'msl') if data_dir is not None else None
     if msl_dir.is_file():
         # 库已经是打包好的镜像（上游 dmsh_build.py 的新输出）：原样放进 app/msl/，壳按 .img 读它
         # The library already is the packed image: copy it in as it is; the shell reads a .img in place.
-        (A / 'msl').mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(msl_dir, A / 'msl' / msl_dir.name)
-        say('shader library image %s (%d bytes) -> msl/' % (msl_dir.name, msl_dir.stat().st_size))
+        if data_msl is not None:
+            data_msl.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(msl_dir, data_msl / msl_dir.name)
+            say('shader library image %s (%d bytes) -> the game data folder, msl/'
+                % (msl_dir.name, msl_dir.stat().st_size))
+        else:
+            (A / 'msl').mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(msl_dir, A / 'msl' / msl_dir.name)
+            say('shader library image %s (%d bytes) -> msl/' % (msl_dir.name, msl_dir.stat().st_size))
     elif msl_dir.is_dir():
-        shader_library(msl_dir, A)
+        if data_msl is not None: shader_library(msl_dir, data_msl, into='')
+        else: shader_library(msl_dir, A)
 
     romfs = romfs_source(game)
-    if romfs.is_file():
+    if data_dir is not None:
+        # The big half of a package. It is written beside the IPA and the app keeps only its identity, so a 15 GB game
+        # installs as a few hundred MB and reinstalling, or a new build of the same game, never sends the game files again
+        # (the phone reads Documents/romfs.img, main.m romfs_locate, and refuses a copy of another version by that
+        # identity instead of failing somewhere inside the game later).
+        rid = _romfs_image()
+        data_dir.mkdir(parents=True, exist_ok=True)
+        img = data_dir / 'romfs.img'
+        if romfs.is_file():
+            try:
+                if img.exists(): img.unlink()
+                os.link(str(romfs), str(img)); how = 'hard link'
+            except OSError:
+                shutil.copyfile(romfs, img); how = 'copy, another volume'
+            say('game data out of the app: %s (%.1f GB, %s)' % (img, img.stat().st_size / 2**30, how))
+        else:
+            # A loose tree: packed here, so the phone reads one file and there is an image to name. The Mac route hands
+            # such a build no identity and packs it on the Mac instead; this packer can do that now.
+            t0 = time.time()
+            n = rid.pack(str(romfs), str(img))
+            say('game data out of the app: %s (%d entries, %.1f GB, %.1f s)'
+                % (img, n, img.stat().st_size / 2**30, time.time() - t0))
+        line = rid.identity(str(img), tid, version, '')
+        (A / 'romfs.id').write_text(line + '\n', encoding='ascii', newline='\n')
+        say('app identity: %s' % line)
+    elif romfs.is_file():
         # <App>/romfs.img, the shape upstream's build_ipa.sh gives a package whose extraction holds an image, and the one
         # main.m looks for first (romfs_locate). One file instead of a hundred thousand, and the app stops paying to copy them.
         # A hard link: the stage and the extraction are both temporary and on one volume, nothing writes this file in place,
@@ -2745,7 +2786,16 @@ def step_assemble(shell, stage, game, patched, mods, gdir, rows, name, version, 
     # Add-on content: <App>/aoc/<index>/, which main.m hands to the host as DM_AOC_DIR and hle_fs.c mounts for the game.
     # Absent when the folder holds no DLC, and then the host reports no add-on content at all -- the same as a console
     # without it installed.
-    if aoc_dir is not None and aoc_dir.is_dir():
+    if aoc_dir is not None and aoc_dir.is_dir() and data_dir is not None:
+        # Add-on content is game files too (Monster Hunter Rise ships 250 DLC): out of the app with them. main.m's
+        # aoc_locate takes Documents/aoc first, which is where the player copies this.
+        dst = data_dir / 'aoc'
+        if dst.exists(): shutil.rmtree(dst, ignore_errors=True)
+        shutil.copytree(aoc_dir, dst, symlinks=True, ignore=shutil.ignore_patterns('*.inputs.json'))
+        idx = sorted(int(d.name[:-4] if d.name.endswith('.img') else d.name)
+                     for d in dst.iterdir() if d.is_dir() or d.name.endswith('.img'))
+        say('add-on content out of the app: index %s' % ', '.join(str(i) for i in idx))
+    elif aoc_dir is not None and aoc_dir.is_dir():
         dst = A / 'aoc'
         if dst.exists(): shutil.rmtree(dst, ignore_errors=True)
         # <index>.img.inputs.json is romfs_image's reuse stamp, beside the image in the work folder: the app has no use
@@ -3486,18 +3536,30 @@ def main():
 
     mark_stage(5, 'assemble')
     stage = work / 'stage'
+    # A library build stops at --stop-after assemble, and its preparation has to hand the RomFS to shell_game_pack.py,
+    # which puts the data in the phone's Documents folder for that game (ns2ios/games/<title ID>). Every other run writes
+    # the package itself, and the package never carries the game's files: they go beside it, for the player to copy once.
+    separate = not a.stop_after
+    data_dir = out_ipa.with_name(out_ipa.stem + '_data') if separate else None
     A = step_assemble(shell, stage, game, patched, mods, gdir, rows,
-                      one(rows, 'name', tid), builds[pkg], tid, msl_out, work, aoc_dir)
+                      one(rows, 'name', tid), builds[pkg], tid, msl_out, work, aoc_dir,
+                      data_dir=data_dir)
     lap('assemble')
+    # A one-game package reads its shader library from Documents/msl (main.m: the branch that sees romfs.id), so the GL
+    # and Vulkan tables go where that library went. In a library build they stay in the app: DM_MSL_DIR is the framework's
+    # own msl folder there.
+    msl_side = (data_dir / 'msl') if data_dir is not None else (A / 'msl')
+    msl_side.mkdir(parents=True, exist_ok=True)
     if vk_out is not None:
-        dst = A / 'msl' / 'vk'
+        dst = msl_side / 'vk'
         shutil.rmtree(dst, ignore_errors=True)
         shutil.copytree(vk_out, dst)
         say('Vulkan shader table and %d sources → msl/vk (the phone compiles them at first launch)'
             % len(list((dst / 'src').glob('*.metal'))))
     if gl_out is not None:
-        # <App>/msl/gl: hle_gl.m reads gl_shaders.tsv and gl/src from DM_MSL_DIR itself, not from the chain version's directory.
-        dst = A / 'msl' / 'gl'
+        # msl/gl beside the shader library: hle_gl.m reads gl_shaders.tsv and gl/src from DM_MSL_DIR itself, not from the
+        # chain version's directory, so it follows whichever msl folder the app will read.
+        dst = msl_side / 'gl'
         shutil.rmtree(dst, ignore_errors=True)
         shutil.copytree(gl_out, dst)
         say('GL shader table and %d sources → msl/gl (the phone compiles them at first launch)'
@@ -3512,7 +3574,13 @@ def main():
     lap('pack the IPA')
     say('done: %s (%.0f MB)' % (out_ipa, out_ipa.stat().st_size / 1048576))
     say('next: sign it with a sideloading tool (SideStore / Sideloadly / LiveContainer) and install it on the phone')
-    say('this IPA contains your game files: for your own use only, do not distribute it')
+    if data_dir is not None:
+        say('the game files are NOT in the IPA: they are in %s, and go into the app once, from the Files app (on this '
+            'iPhone > %s > Documents): romfs.img, msl/ and aoc/ if there is one.' % (data_dir, one(rows, 'name', tid)))
+        say('do it after the first launch, which makes the folders; after that the IPA alone can be reinstalled and '
+            'updated without sending the game files again, and the phone says so if the copy is of another version')
+    else:
+        say('this IPA contains your game files: for your own use only, do not distribute it')
 
     # The IPA is written and closed, so the working tree is spent: everything in it was either derived from the game files
     # (a rerun redoes it) or copied into the package. Removing it is the default because it is several times the size of

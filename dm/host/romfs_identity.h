@@ -101,6 +101,8 @@ __attribute__((unused)) static void romfs_id_message(int rc, const romfs_id *wan
                      : rc == ROMFS_ID_DIFFERENT ? "The game file image on this device is for another version." : "This app's game file identity (romfs.id) cannot be read; install the app again.";
     int n = snprintf(buf, cap, "%s Expected: %s.", what, w);
     if (rc == ROMFS_ID_DIFFERENT && n > 0 && (size_t)n < cap) n += snprintf(buf + n, cap - (size_t)n, " Found: %" PRIu64 " bytes, index %016" PRIx64 ".", got->size, got->index);
+    // How the image gets there without a Mac: the packer leaves it in the <ipa>_data folder beside the package, and the
+    // Files app is where the player copies it from (scripts/push_romfs.sh is the Mac route and needs a cable and Xcode).
     if (rc != ROMFS_ID_BAD && n > 0 && (size_t)n < cap)
-        snprintf(buf + n, cap - (size_t)n, " On the Mac run: scripts/push_romfs.sh <device UDID> %s <RomFS.img> (build_ipa_from_nsp.py prints the whole command).", bundle_id);
+        snprintf(buf + n, cap - (size_t)n, " Open the Files app, this iPhone > %s > Documents, and copy the romfs.img the packer left in the game_data folder beside the IPA, plus its msl folder.", bundle_id);
 }

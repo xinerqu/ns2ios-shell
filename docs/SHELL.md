@@ -217,12 +217,27 @@ The packer creates `<title ID>_pack` next to the game's files and keeps every in
 | `extract/` | the ExeFS and RomFS unpacked from the NSP/XCI | no, it is unpacked again in a minute |
 | `build/patched/` | the rewritten modules | no |
 | `shader/` | the split shader package and the translation cache | no |
-| `stage/` | the assembled app tree, including a copy of the RomFS — the largest item | no, it is in the IPA |
+| `stage/` | the assembled app tree; a library build keeps the RomFS in it until `shell_game_pack.py` moves the data out | no, it is spent |
 | `logs/` | one log per step | **yes**, a few KB, and it is what explains a problem on the phone |
 
 So once the IPA is written, the rest is deleted and only `logs/` stays. The amount is the point: `extract/` and `stage/` each
 hold a copy of the game, so a 4 GB game leaves ~16 GB behind. `--keep-work` keeps the whole tree (worth it when repacking the
 same game repeatedly, as it skips the unpack and the translation), and `--clean <game folder>` clears out an earlier run.
+
+## Where a package's game files go
+
+No package carries them. They are the multi-GB half and they change only with the game, never with the shell, so a pack
+writes them beside the IPA and the app carries the image's identity instead (`dm/host/romfs_identity.h`):
+
+| Build | The game data | The app |
+|---|---|---|
+| a one-game package (`-o out.ipa`) | `<out>_data\` — `romfs.img`, `msl/`, `aoc/` when the game has DLC | `romfs.id`, naming the image it needs; 30–40 MB |
+| a library build (`--stop-after assemble`) | `<out>\ns2ios\games\<title ID>\`, which the player copies in | nothing |
+
+`main.m` reads the image from the app's `Documents` (`romfs_locate`), the shader library from `Documents/msl`
+(`DM_MSL_DIR`), and names the app's own folder in the Files app. It compares the identity before using an image, so a copy
+of another version is reported instead of failing inside the game. That is also why the one-game route can hand the data
+off at all: the same lookup the library route has always used.
 
 Only directories this script created are removed, one child at a time, each checked to be inside the work folder — so a
 symlink in the RomFS cannot lead the deletion anywhere else.

@@ -10565,7 +10565,14 @@ static id<MTLLibrary> lib_from_file(NSString *path, NSError **err) {
             msl_img_slot_t *sl = &g_msl_slots[slot];
             int ws = atomic_load_explicit(&sl->whole_state, memory_order_acquire);
             if (ws == 0) ws = msl_image_whole_init_slot(slot, img);
-            if (ws == 1 && x->b && x->a <= sl->len && x->b <= sl->len - x->a)
+            // A package made on a machine without Apple's Metal compiler carries its shaders as source in these entries
+            // (dm/gfx/tools/nometal_run.py). newLibraryWithData takes a binary only and answers "Invalid library file" to
+            // source, and the one place that knows how to compile source is lib_from_map: an entry that is not a compiled
+            // library must not take the slice, so it falls through to the mapping below, which reaches lib_from_map. A
+            // compiled entry still takes the slice and the image still maps whole once (issue #18: on iOS the image always
+            // fits, so every source library failed and the game ran with no picture).
+            if (ws == 1 && x->b && x->a <= sl->len && x->b <= sl->len - x->a
+                && x->b >= 4 && !memcmp(sl->base + x->a, "MTLB", 4))
                 return lib_mark_file(lib_from_slice(g_msl_slot_data[slot], sl->base + x->a, (size_t)x->a, (size_t)x->b, err), path);
             if (msl_image_map(img, x, &f)) return lib_mark_file(lib_from_map(f, err), path);
         }

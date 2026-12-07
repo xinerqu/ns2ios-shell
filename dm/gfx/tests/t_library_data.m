@@ -25,7 +25,7 @@ module_t *g_mod; int g_nmod;
 void svc_thread_dump(void) {}
 uint64_t now_ns(void) { return bp_now(); }
 
-static _Atomic int live_maps; static int checks, failed, reject_library, fail_data_create, fail_subrange, tight_vm, loose, source_fd;
+static _Atomic int live_maps; static int checks, failed, reject_library, fail_data_create, fail_subrange, tight_vm, loose, source_fd, src_compiles;
 static _Atomic size_t live_bytes; static size_t peak_bytes, map_budget;   // a borrowed mapping's destructor runs on a global queue
 #define EXPECT(name, want, got) do { checks++; uint64_t w_ = (want), g_ = (got); if (w_ != g_) { failed++; fprintf(stderr, "%s: expected %llu, got %llu\n", name, (unsigned long long)w_, (unsigned long long)g_); } } while (0)
 static size_t pages(size_t n) { size_t pg = (size_t)getpagesize(); return (n + pg - 1) / pg * pg; }
@@ -64,6 +64,15 @@ static kern_return_t library_task_info(task_name_t task, task_flavor_t flavor, t
     if (reject_library) { if (error) *error = [NSError errorWithDomain:@"fixture" code:1 userInfo:nil]; return nil; }
     return [NSObject new];
 }
+// A package made without Apple's Metal compiler holds source in these entries; the host compiles it (lib_from_map), and
+// this is where that call lands. Counting it here is how the source-inside-the-image path is told apart from the binary one.
+- (id<MTLLibrary>)newLibraryWithSource:(NSString *)src options:(MTLCompileOptions *)o error:(NSError **)error {
+    src_compiles++;
+    EXPECT("the source entry reached Metal as text", 1, src.length > 0);
+    EXPECT("source compiled with the packing chain's preserveInvariance", 1, o.preserveInvariance);
+    if (reject_library) { if (error) *error = [NSError errorWithDomain:@"fixture" code:1 userInfo:nil]; return nil; }
+    return [NSObject new];
+}
 @end
 
 int main(void) { @autoreleasepool {
@@ -77,6 +86,9 @@ int main(void) { @autoreleasepool {
         ((uint8_t *)bytes.mutableBytes)[i] = (uint8_t)(i * 17);
         ((uint8_t *)bytes2.mutableBytes)[i] = (uint8_t)(i * 31 + 7);
     }
+    // A compiled library's first four bytes are Metal's own magic: an entry without it is source, and takes the per-entry
+    // mapping that compiles it (lib_from_map). These fixtures stand for compiled libraries, so they carry it.
+    memcpy(bytes.mutableBytes, "MTLB", 4); memcpy(bytes2.mutableBytes, "MTLB", 4);
     EXPECT("loose fixture written", 1, [bytes writeToFile:file atomically:YES]);
     LibraryDevice *dev = [LibraryDevice new]; g_dev = (id)dev; g_lib_copy_mode = 1;   // forced copy (DM_MSL_LIB_COPY=1) first
     map_budget = pages(bytes.length); loose = 1;   // one source mapping fits; retained input buffers must not consume the mapping budget
@@ -249,6 +261,37 @@ int main(void) { @autoreleasepool {
     EXPECT("whole-image data wrapper failure unmaps immediately", 0, live_maps);
     EXPECT("whole-image data wrapper failure sets fallback state", 2, atomic_load(&g_msl_img_whole_state));
     msl_image_reset(); g_msl_dir = nil;
+
+    // A package made on a machine without Apple's Metal compiler holds source in the image's entries, not compiled
+    // libraries. The slice path takes a binary only (newLibraryWithData answers "Invalid library file" to source), so an
+    // entry that is not a compiled library must fall through to the mapping, which reaches lib_from_map and compiles it.
+    // Without that, every source library in a whole-mapped image fails and the game runs with no picture (issue #18).
+    NSString *srcText = @"#include <metal_stdlib>\nusing namespace metal;\n"
+                         "vertex float4 v(uint id [[vertex_id]]) { return float4(0, 0, 0, 1); }\n";
+    NSData *srcBytes = [srcText dataUsingEncoding:NSUTF8StringEncoding];
+    NSString *srcFile = [folder stringByAppendingPathComponent:@"source.metallib"];
+    [NSFileManager.defaultManager createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:nil];   // pack removes the folder
+    EXPECT("source fixture written", 1, [srcBytes writeToFile:srcFile atomically:YES]);
+    NSTask *pack4 = [NSTask new]; pack4.executableURL = [NSURL fileURLWithPath:@"/usr/bin/python3"];
+    pack4.arguments = @[packer, @"pack", folder];
+    if (![pack4 launchAndReturnError:nil]) return 2;
+    [pack4 waitUntilExit]; EXPECT("image packed for the source test", 0, pack4.terminationStatus);
+    NSString *imgPath2 = [folder stringByAppendingString:@".img"];
+    size_t imgSize2 = (size_t)[[NSFileManager.defaultManager attributesOfItemAtPath:imgPath2 error:nil] fileSize];
+    g_msl_dir = folder; loose = 0; g_lib_copy_mode = 0; peak_bytes = 0;
+    map_budget = 4 * pages(imgSize2); src_compiles = 0;
+    @autoreleasepool {
+        id ls = lib_from_file(srcFile, NULL);
+        EXPECT("source inside a whole-mapped image loads", 1, ls != nil);
+        EXPECT("the source entry was compiled, not handed to Metal as a binary", 1, src_compiles);
+    }
+    EXPECT("the image still maps whole for source entries", 1, atomic_load(&g_msl_img_whole_state));
+    EXPECT("a compiled source library is not counted as retained library data", 206, atomic_load(&g_lib_data_n));
+    EXPECT("the source entry's own mapping is gone: only the whole image is left", 1, live_maps);
+    dev->data = nil;
+    msl_image_reset(); g_msl_dir = nil;
+    for (int i = 0; i < 200 && live_maps; i++) usleep(10000);
+    EXPECT("the whole image mapping is released with its last source entry", 0, live_maps);
 
     EXPECT("library data count includes all succeeded loads", 206, atomic_load(&g_lib_data_n));
     EXPECT("library data bytes include all succeeded loads", 206 * bytes.length, atomic_load(&g_lib_data_bytes));

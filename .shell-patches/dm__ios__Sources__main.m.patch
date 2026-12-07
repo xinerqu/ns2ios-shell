@@ -337,7 +337,22 @@ diff --git a/dm/ios/Sources/main.m b/dm/ios/Sources/main.m
      NSString *dmdir = [res stringByAppendingPathComponent:@"dm"], *msl = [res stringByAppendingPathComponent:@"msl"], *prog = nil;
      NSString *plist = [NSString stringWithContentsOfFile:[dmdir stringByAppendingPathComponent:@"programs.txt"] encoding:NSUTF8StringEncoding error:nil];
      if (plist) {
-@@ -314,11 +559,19 @@
+@@ -291,6 +536,14 @@
+         if ([rows writeToFile:ptsv atomically:YES encoding:NSUTF8StringEncoding error:nil]) setenv("DM_PROGRAMS", ptsv.fileSystemRepresentation, 0);
+         fprintf(stderr, "boot: program %d of %s (%zu bytes of launch parameter)\n", n, [[plist stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] stringByReplacingOccurrencesOfString:@"\n" withString:@" "].UTF8String, d.length > 4 ? (size_t)d.length - 4 : 0);
+     }
++    // A slim build (--romfs separate: <App>/romfs.id and no game files in the app) keeps its shader library in Documents
++    // beside the RomFS -- several GB that a reinstall would otherwise send again. The library's folder name is the chain
++    // version, so it is copied in as it stands; the player puts both there from the Files app.
++    if (!prog && [fm fileExistsAtPath:[res stringByAppendingPathComponent:@"romfs.id"]]) {
++        NSString *dmsl = [doc stringByAppendingPathComponent:@"msl"];
++        [fm createDirectoryAtPath:dmsl withIntermediateDirectories:YES attributes:nil error:nil];
++        msl = dmsl;
++    }
+     NSString *romfs = romfs_locate(prog);
+     if (!romfs) return nil;
+     fprintf(stderr, "boot: game files %s\n", romfs.fileSystemRepresentation);
+@@ -314,11 +567,19 @@
      fprintf(stderr, "boot: dm_main returned %d\n", rc);
      return NULL;
  }
