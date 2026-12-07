@@ -16,6 +16,11 @@
 #include "romfs_identity.h"
 #include "player_env.h"
 #include "session_events.h"
+// The language of the lines a player reads before the game starts: the one the phone speaks (dm_shader_prep.m does the
+// same for its first-launch page). everything the log carries stays English -- that text is for whoever reads log.txt, not
+// for the player, and grep-able lines keep working whatever the phone's language is.
+static int dm_zh(void) { return [(NSLocale.preferredLanguages.firstObject ?: @"en") hasPrefix:@"zh"]; }
+static const char *dm_ui(const char *zh, const char *en) { return dm_zh() ? zh : en; }
 #ifndef DM_PLAYER_BUILD
 #define DM_PLAYER_BUILD 0
 #endif
@@ -192,7 +197,7 @@ int dm_shell_library_needed(void) {
 static NSString *shell_game_dm_for(NSString *doc, NSString *want_tid, char *err, size_t errn) {
     NSFileManager *fm = NSFileManager.defaultManager;
     NSString *tid = nil, *fw = shell_game_framework(want_tid, &tid);
-    if (!fw) { snprintf(err, errn, "No such game in this app."); return nil; }
+    if (!fw) { snprintf(err, errn, "%s", dm_ui("这个 App 里没有这个游戏。", "No such game in this app.")); return nil; }
     {
         NSString *base = [[fw lastPathComponent] stringByDeletingPathExtension];
         NSString *exe = [fw stringByAppendingPathComponent:base];
@@ -208,10 +213,13 @@ static NSString *shell_game_dm_for(NSString *doc, NSString *want_tid, char *err,
         // Not an error the app can work around: the data is copied in from the Files app, so it says where (front_ios_boot_message).
         if (!romfs_image_complete(romfs)) {
             snprintf(g_boot_message, sizeof g_boot_message,
-                     "%s has no game data yet. Open the Files app, this app's folder, ns2ios/games/%s, and copy the romfs.img there.",
+                     dm_ui("%s 还没有游戏数据。打开「文件」App，进入这个 App 的文件夹，把 romfs.img 拷进 ns2ios/games/%s。",
+                           "%s has no game data yet. Open the Files app, this app's folder, ns2ios/games/%s, and copy the romfs.img there."),
                      base.UTF8String, tid.UTF8String);
             fprintf(stderr, "[RED] boot: %s has no game data (Documents/ns2ios/games/%s/romfs.img)\n", base.UTF8String, tid.UTF8String);
-            snprintf(err, errn, "No game data: put romfs.img in the Files app, this app's ns2ios/games/%s folder.", tid.UTF8String);
+            snprintf(err, errn, "%s",
+                     dm_ui("还没有游戏数据：把 romfs.img 放进「文件」App 里这个 App 的 ns2ios/games/%s 文件夹。",
+                           "No game data: put romfs.img in the Files app, this app's ns2ios/games/%s folder."), tid.UTF8String);
             return nil;
         }
         // 这份数据是不是这个 framework 打出来的那一版：打包器把镜像的身份写进 <fw>/romfs.id，格式与判据都是上游的
@@ -223,19 +231,26 @@ static NSString *shell_game_dm_for(NSString *doc, NSString *want_tid, char *err,
             int verdict = romfs_id_check([fw stringByAppendingPathComponent:@"romfs.id"].fileSystemRepresentation,
                                          romfs.fileSystemRepresentation, &want, &got);
             if (verdict == ROMFS_ID_BAD) {
-                snprintf(g_boot_message, sizeof g_boot_message,
-                         "This game's identity file (romfs.id) cannot be read. Install the app again.");
+                snprintf(g_boot_message, sizeof g_boot_message, "%s",
+                         dm_ui("这个游戏的游戏数据身份文件（romfs.id）读不出来，请重新安装。",
+                               "This game's identity file (romfs.id) cannot be read. Install the app again."));
                 fprintf(stderr, "[RED] boot: %s (%s)\n", g_boot_message, base.UTF8String);
-                snprintf(err, errn, "This copy of the game is damaged: install the app again.");
+                snprintf(err, errn, "%s",
+                         dm_ui("这个游戏的安装是坏的：请重新安装。", "This copy of the game is damaged: install the app again."));
                 return nil;
             }
             if (verdict != ROMFS_ID_OK && verdict != ROMFS_ID_NONE) {
                 snprintf(g_boot_message, sizeof g_boot_message,
-                         "The game data in this app is another version of the game. This app needs %llu bytes (index %016llx); ns2ios/games/%s/romfs.img has %llu bytes (index %016llx). Copy the romfs.img that came with this app's version of the game.",
+                         dm_ui("这个 App 里的游戏数据是另一个版本。它需要 %llu 字节（索引 %016llx），"
+                               "ns2ios/games/%s/romfs.img 是 %llu 字节（索引 %016llx）。请拷这个版本的游戏数据。",
+                               "The game data in this app is another version of the game. This app needs %llu bytes (index %016llx); ns2ios/games/%s/romfs.img has %llu bytes (index %016llx). Copy the romfs.img that came with this app's version of the game."),
                          (unsigned long long)want.size, (unsigned long long)want.index, tid.UTF8String,
                          (unsigned long long)got.size, (unsigned long long)got.index);
                 fprintf(stderr, "[RED] boot: %s\n", g_boot_message);
-                snprintf(err, errn, "Another version of the game data: replace ns2ios/games/%s/romfs.img with the one that came with this version.", tid.UTF8String);
+                snprintf(err, errn, "%s",
+                         dm_ui("游戏数据是另一个版本：把 ns2ios/games/%s/romfs.img 换成这个版本自带的那份。",
+                               "Another version of the game data: replace ns2ios/games/%s/romfs.img with the one that came with this version."),
+                         tid.UTF8String);
                 return nil;
             }
             // 判据：有这个 id 的包要打这一行，没有的要打下一行 —— 否则分不清「验过了」和「根本没验」
@@ -329,7 +344,8 @@ static void romfs_identity_report(NSString *doc) {
     int rc = romfs_id_check([NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"romfs.id"].fileSystemRepresentation,
                             (romfs_document_images(doc).firstObject ?: [doc stringByAppendingPathComponent:@"romfs.img"]).fileSystemRepresentation, &want, &got);
     if (rc == ROMFS_ID_OK || rc == ROMFS_ID_NONE) return;
-    romfs_id_message(rc, &want, &got, NSBundle.mainBundle.bundleIdentifier.UTF8String ?: "<bundle ID>", g_boot_message, sizeof g_boot_message);
+    romfs_id_message(rc, &want, &got, NSBundle.mainBundle.bundleIdentifier.UTF8String ?: "<bundle ID>", dm_zh(), g_boot_message,
+                     sizeof g_boot_message);
     fprintf(stderr, "[RED] boot: %s\n", g_boot_message);
 }
 
@@ -344,7 +360,9 @@ static bool boot_switches(NSString *doc, NSString *res) {
         variantText = [NSString stringWithContentsOfFile:variantEnv encoding:NSUTF8StringEncoding error:nil];
         BOOL directory = NO;
         if (!variantText.length || ![fm fileExistsAtPath:variantRom isDirectory:&directory] || !directory) {
-            snprintf(g_boot_message, sizeof g_boot_message, "This app's game variant is missing its settings or game data. Rebuild the app.");
+            snprintf(g_boot_message, sizeof g_boot_message, "%s",
+                     dm_ui("这个 App 的游戏变体缺少设置或游戏数据，请重新打包。",
+                           "This app's game variant is missing its settings or game data. Rebuild the app."));
             fprintf(stderr, "[RED] boot: %s\n", g_boot_message);
             return false;
         }

@@ -1,14 +1,40 @@
 diff --git a/dm/host/romfs_identity.h b/dm/host/romfs_identity.h
 --- a/dm/host/romfs_identity.h
 +++ b/dm/host/romfs_identity.h
-@@ -101,6 +101,9 @@
-                      : rc == ROMFS_ID_DIFFERENT ? "The game file image on this device is for another version." : "This app's game file identity (romfs.id) cannot be read; install the app again.";
-     int n = snprintf(buf, cap, "%s Expected: %s.", what, w);
-     if (rc == ROMFS_ID_DIFFERENT && n > 0 && (size_t)n < cap) n += snprintf(buf + n, cap - (size_t)n, " Found: %" PRIu64 " bytes, index %016" PRIx64 ".", got->size, got->index);
-+    // How the image gets there without a Mac: the packer leaves it in the <ipa>_data folder beside the package, and the
-+    // Files app is where the player copies it from (scripts/push_romfs.sh is the Mac route and needs a cable and Xcode).
-+    // The whole folder goes in as it stands -- the locator looks one level down and takes the msl beside the image.
+@@ -94,13 +94,28 @@
+     if (!romfs_id_of_image(image_path, got)) return errno == ENOENT ? ROMFS_ID_MISSING : ROMFS_ID_UNREADABLE;
+     return romfs_id_same(want, got) ? ROMFS_ID_OK : ROMFS_ID_DIFFERENT;
+ }
+-// The player-facing text for a verdict other than OK / NONE. bundle_id names the app in the command that puts the right image on the phone.
+-__attribute__((unused)) static void romfs_id_message(int rc, const romfs_id *want, const romfs_id *got, const char *bundle_id, char *buf, size_t cap) {
+-    char w[160]; snprintf(w, sizeof w, "%s %s (build %s, %" PRIu64 " bytes, index %016" PRIx64 ")", want->title, want->version, want->build, want->size, want->index);
+-    const char *what = rc == ROMFS_ID_MISSING ? "There is no game file image on this device." : rc == ROMFS_ID_UNREADABLE ? "The game file image on this device is incomplete or invalid."
+-                     : rc == ROMFS_ID_DIFFERENT ? "The game file image on this device is for another version." : "This app's game file identity (romfs.id) cannot be read; install the app again.";
+-    int n = snprintf(buf, cap, "%s Expected: %s.", what, w);
+-    if (rc == ROMFS_ID_DIFFERENT && n > 0 && (size_t)n < cap) n += snprintf(buf + n, cap - (size_t)n, " Found: %" PRIu64 " bytes, index %016" PRIx64 ".", got->size, got->index);
++// The player-facing text for a verdict other than OK / NONE. bundle_id names the app; zh picks the language the phone
++// speaks (main.m passes it: the player reads this on the black screen before the game starts, not us).
++__attribute__((unused)) static void romfs_id_message(int rc, const romfs_id *want, const romfs_id *got, const char *bundle_id, int zh,
++                                                    char *buf, size_t cap) {
++    // The parenthesis describes the image in the same language as the sentence around it, Chinese punctuation included.
++    char w[160];
++    if (zh) snprintf(w, sizeof w, "%s %s（build %s，%" PRIu64 " 字节，索引 %016" PRIx64 "）", want->title, want->version, want->build, want->size, want->index);
++    else snprintf(w, sizeof w, "%s %s (build %s, %" PRIu64 " bytes, index %016" PRIx64 ")", want->title, want->version, want->build, want->size, want->index);
++    const char *what = rc == ROMFS_ID_MISSING ? (zh ? "这台设备上还没有游戏数据文件。" : "There is no game file image on this device.")
++                     : rc == ROMFS_ID_UNREADABLE ? (zh ? "这台设备上的游戏数据文件不完整或无效。" : "The game file image on this device is incomplete or invalid.")
++                     : rc == ROMFS_ID_DIFFERENT ? (zh ? "这台设备上的游戏数据文件是另一个版本。" : "The game file image on this device is for another version.")
++                     : (zh ? "这个 App 的游戏数据身份文件（romfs.id）读不出来，请重新安装。" : "This app's game file identity (romfs.id) cannot be read; install the app again.");
++    int n = zh ? snprintf(buf, cap, "%s 预期：%s。", what, w) : snprintf(buf, cap, "%s Expected: %s.", what, w);
++    if (rc == ROMFS_ID_DIFFERENT && n > 0 && (size_t)n < cap)
++        n += zh ? snprintf(buf + n, cap - (size_t)n, " 实际：%" PRIu64 " 字节，索引 %016" PRIx64 ".", got->size, got->index)
++                : snprintf(buf + n, cap - (size_t)n, " Found: %" PRIu64 " bytes, index %016" PRIx64 ".", got->size, got->index);
++    // How the folder gets there without a Mac: the packer leaves it beside the package and the player copies it in with the
++    // Files app (scripts/push_romfs.sh is the Mac route and needs a cable and Xcode). It goes in whole, as it stands: the
++    // locator looks one level down and takes the msl beside the image that way. The folder is named after the app, and only
++    // LiveContainer calls it Documents, so the text names the app rather than a fixed folder name.
      if (rc != ROMFS_ID_BAD && n > 0 && (size_t)n < cap)
 -        snprintf(buf + n, cap - (size_t)n, " On the Mac run: scripts/push_romfs.sh <device UDID> %s <RomFS.img> (build_ipa_from_nsp.py prints the whole command).", bundle_id);
-+        snprintf(buf + n, cap - (size_t)n, " Open the Files app, this iPhone > %s > Documents, and copy the whole folder the packer left beside the IPA into Documents -- it holds romfs.img and msl.", bundle_id);
++        snprintf(buf + n, cap - (size_t)n, zh ? " 打开「文件」App，进入 %s 的文件夹（用 LiveContainer 安装时它叫 Documents），把打包机放在 IPA 旁边的整个文件夹拷进去。"
++                                              : " Open the Files app, go into %s's folder (LiveContainer names it Documents), and copy the whole folder the packer left beside the IPA into it.",
++                 bundle_id);
  }

@@ -124,6 +124,10 @@ static CGFloat picture_number(const char *value, CGFloat fallback) {
 }
 static CGFloat g_picture_aspect = DM_PICTURE_16_9;   // the presented picture's width / height (front_picture_shape); main thread
 static void launcher_done(void) { [g_root startGame]; }
+// The language of the hints this file puts on screen: the one the phone speaks (main.m's dm_zh is the same rule, kept
+// separate because this file has no C-string callers).
+static int fi_zh(void) { return [(NSLocale.preferredLanguages.firstObject ?: @"en") hasPrefix:@"zh"]; }
+static NSString *fi_ui(NSString *zh, NSString *en) { return fi_zh() ? zh : en; }
 // The library picked a game: dm_shell_start_game() has already set its environment and begun the host's early loading (Library.swift),
 // so only that game's settings screen is left before the game view.
 static void library_picked(const char *tid) {
@@ -157,7 +161,10 @@ static void library_cancelled(void) { if (g_root) dm_show_library((__bridge void
     front_ios_notify_setup();
     if (!front_ios_boot_ok()) {   // No game files: show a hint and do not start the host
         const char *why = front_ios_boot_message();
-        [self showHint:why ? [NSString stringWithFormat:@"Game files unusable.\n%s", why] : @"Game files not found.\nPut the RomFS folder into this App's Documents as \"romfs\" (Files app), then restart."]; return;
+        [self showHint:why ? [NSString stringWithFormat:fi_ui(@"游戏数据用不了。\n%s", @"Game files unusable.\n%s"), why]
+                            : fi_ui(@"没找到游戏数据。\n把打包机放在 IPA 旁边的那个文件夹整个拷进这个 App 的文件夹（「文件」App），再重新打开。",
+                                    @"Game files not found.\nCopy the whole folder the packer left beside the IPA into this app's folder (Files app), then open the app again.")];
+        return;
     }
     front_ios_audio_watch();
 #if defined(__IPHONE_27_0)   // compiled only with an SDK that has the scene accessory API
@@ -278,8 +285,8 @@ static void library_cancelled(void) { if (g_root) dm_show_library((__bridge void
 - (void)viewDidAppear:(BOOL)a {
     [super viewDidAppear:a];
     if (!front_ios_boot_ok() && front_ios_boot_message() && !self.presentedViewController) {   // a slim build whose game file image is missing or another version (main.m)
-        UIAlertController *a = [UIAlertController alertControllerWithTitle:@"Game files" message:@(front_ios_boot_message()) preferredStyle:UIAlertControllerStyleAlert];
-        [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+        UIAlertController *a = [UIAlertController alertControllerWithTitle:fi_ui(@"游戏数据", @"Game files") message:@(front_ios_boot_message()) preferredStyle:UIAlertControllerStyleAlert];
+        [a addAction:[UIAlertAction actionWithTitle:fi_ui(@"好", @"OK") style:UIAlertActionStyleDefault handler:nil]];
         [self presentViewController:a animated:YES completion:nil];
     }
     if (self.launched || !front_ios_boot_ok()) return;

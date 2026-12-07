@@ -146,6 +146,7 @@
 ! dm/tools/tests/test_rpf6.py       # builds its synthetic archive with dm/tools/aes.py, so it runs on Windows too
 ! dm/tools/tests/test_uepak_iostore.py   # same for its pak and container fixtures; its fake host is a .cmd there
 ! dm/tools/tests/test_ue_files_iostore.py   # ue_files() must list .ucas beside .utoc: an IoStore title packs or it does not
+! dm/tools/tests/test_romfs_identity.py   # compiles dm/host/romfs_identity.h with a C compiler and a POSIX pread (no Windows, and no workflow runs it): it follows the header we changed, which now speaks two languages
 ! scripts/tests/test_steps_log_failures.py   # steps.log keeps a run's failure: die() and any escaping exception
 ! dm/tools/tests/fake_metal.py       # a stand-in for Apple's metal/metallib, used only by the test beside it
 ! dm/tools/tests/test_metal_tools_hook.py   # the hook in nometal_run.py, tested without Apple's tools

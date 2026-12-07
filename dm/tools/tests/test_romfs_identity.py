@@ -18,9 +18,10 @@ int main(int argc, char **argv) {
         if (!romfs_id_of_image(argv[2], &got)) return 1;
         romfs_id_text(&got, line, sizeof line); puts(line); return 0;
     }
-    if (argc != 4 || strcmp(argv[1], "check")) return 2;   /* check EXPECTED IMAGE: exit code = verdict, then the message */
+    /* check EXPECTED IMAGE [zh]: zh picks the language the phone speaks, as main.m passes it */
+    if ((argc != 4 && argc != 5) || strcmp(argv[1], "check")) return 2;   /* exit code = verdict, then the message */
     int rc = romfs_id_check(argv[2], argv[3], &want, &got);
-    if (rc != ROMFS_ID_OK && rc != ROMFS_ID_NONE) { romfs_id_message(rc, &want, &got, "org.example.game", msg, sizeof msg); puts(msg); }
+    if (rc != ROMFS_ID_OK && rc != ROMFS_ID_NONE) { romfs_id_message(rc, &want, &got, "org.example.game", argc > 4, msg, sizeof msg); puts(msg); }
     return rc;
 }
 '''
@@ -72,13 +73,25 @@ class Identity(unittest.TestCase):
         OK, NONE, BAD, MISSING, UNREADABLE, DIFFERENT = range(6)
         with tempfile.TemporaryDirectory() as t:
             t = Path(t); ident = t / 'romfs.id'; ident.write_text(image.identity(self.wanted, 'T', '1.0', 'v0') + '\n')
-            def check(expected, img):
-                r = subprocess.run([str(self.check), 'check', str(expected), str(img)], capture_output=True, text=True); return r.returncode, r.stdout
+            def check(expected, img, zh=False):
+                cmd = [str(self.check), 'check', str(expected), str(img)] + (['zh'] if zh else [])
+                r = subprocess.run(cmd, capture_output=True, text=True); return r.returncode, r.stdout
             self.assertEqual(check(ident, self.wanted)[0], OK)
             rc, msg = check(ident, self.other)
             self.assertEqual(rc, DIFFERENT)
-            for text in ('Expected: T 1.0', 'build v0', 'Found: %d bytes' % self.other.stat().st_size, 'scripts/push_romfs.sh <device UDID> org.example.game'): self.assertIn(text, msg)
+            # The instruction names the app, not "Documents": only LiveContainer puts the app's folder under that name
+            # (issue 2026-12-08), and it says nothing about what is inside the folder -- the player copies, it is one step.
+            for text in ('Expected: T 1.0', 'build v0', 'Found: %d bytes' % self.other.stat().st_size,
+                         "go into org.example.game's folder", '(LiveContainer names it Documents)',
+                         'copy the whole folder the packer left beside the IPA'): self.assertIn(text, msg)
+            self.assertNotIn('it holds romfs.img and msl', msg)
+            rc, msg = check(ident, self.other, zh=True)
+            self.assertEqual(rc, DIFFERENT)
+            for text in ('预期：T 1.0', '实际：%d 字节' % self.other.stat().st_size,
+                         '进入 org.example.game 的文件夹', '（用 LiveContainer 安装时它叫 Documents）'): self.assertIn(text, msg)
+            self.assertNotIn('Documents，', msg)
             rc, msg = check(ident, t / 'none.img'); self.assertEqual(rc, MISSING); self.assertIn('no game file image', msg)
+            self.assertIn('还没有游戏数据文件', check(ident, t / 'none.img', zh=True)[1])
             cut = t / 'cut.img'; cut.write_bytes(self.wanted.read_bytes()[:-5000])
             self.assertEqual(check(ident, cut)[0], UNREADABLE)
             junk = t / 'junk.id'; junk.write_text('DMROMFSID1 title=T\n'); self.assertEqual(check(junk, self.wanted)[0], BAD)
