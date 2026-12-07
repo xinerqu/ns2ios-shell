@@ -121,4 +121,47 @@ class Startup(unittest.TestCase):
         self.assertEqual(locate().stdout.strip(), str(doc / 'RomFS.img'))
 
 
+    def test_a_data_folder_copied_in_whole_is_found_one_level_down(self):
+        # The packer leaves romfs.img and msl together in <ipa>_data and tells the player to copy that folder into Documents
+        # as it stands. The image has to be found there, its msl folder has to be the shader library, and the folders the app
+        # makes itself must never be mistaken for one (ns2ios/games/<title ID>/romfs.img belongs to another game)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary); doc = root / 'Documents'; doc.mkdir()
+            tmp = root / 'temp'; tmp.mkdir(); bundle = root / 'App'; bundle.mkdir()
+            source = root / 'source'; source.mkdir(); (source / 'marker').write_text('x'); (source / 'big').write_text('b' * 400)
+            image.pack(source, root / 'wanted.img')
+            (bundle / 'romfs.id').write_text(image.identity(root / 'wanted.img', 'T', '1.0', 'v0') + '\n')
+            def locate():
+                result = subprocess.run([str(self.locator), str(doc), str(tmp), str(bundle)], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr); return result.stdout.strip()
+            self.assertFalse((doc / 'romfs.img').exists())
+            data = doc / 'Game_data'; data.mkdir()
+            shutil.copy(root / 'wanted.img', data / 'romfs.img')
+            self.assertEqual(locate(), str(data / 'romfs.img'))
+            self.assertNotEqual(locate().strip(), str(doc))   # the folder itself is not the answer
+            # the two-copies way still wins when the image is in Documents itself
+            shutil.copy(root / 'wanted.img', doc / 'romfs.img')
+            self.assertEqual(locate(), str(doc / 'romfs.img'))
+            # a per-game data folder is not this build's image
+            (doc / 'romfs.img').unlink()
+            per_game = doc / 'ns2ios' / 'games' / '0100F43008C44000'; per_game.mkdir(parents=True)
+            shutil.copy(root / 'wanted.img', per_game / 'romfs.img')
+            self.assertNotEqual(locate(), str(per_game / 'romfs.img'))
+            self.assertEqual(locate(), str(data / 'romfs.img'))
+
+    def test_a_folder_that_is_no_data_folder_is_skipped(self):
+        # Documents/msl and Documents/temp are the app's own: an image inside them is not a copy the player made
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary); doc = root / 'Documents'; doc.mkdir()
+            tmp = root / 'temp'; tmp.mkdir(); bundle = root / 'App'; bundle.mkdir()
+            source = root / 'source'; source.mkdir(); (source / 'marker').write_text('x')
+            image.pack(source, root / 'wanted.img')
+            (bundle / 'romfs.id').write_text(image.identity(root / 'wanted.img', 'T', '1.0', 'v0') + '\n')
+            for name in ('msl', 'save', 'temp'):
+                folder = doc / name; folder.mkdir()
+                shutil.copy(root / 'wanted.img', folder / 'romfs.img')
+            result = subprocess.run([str(self.locator), str(doc), str(tmp), str(bundle)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stdout)
+
+
 if __name__ == '__main__': unittest.main()

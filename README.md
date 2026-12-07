@@ -40,7 +40,7 @@ cannot do the job the packer says so in one line and falls back to the source ro
 | **4** | Pick the game folder (the one holding the NSP/XCI), your `prod.keys`, and an **output folder**. Leave Library mode ticked, which it is by default. |
 | **5** | Press **Start packing**. Every step and its output appear in the log. The output folder ends up with **two things**: the game data (several GB, in `ns2ios\` for a library build or `<game>_data\` for a one-game build) and the IPA (tens of MB). |
 | **6** | Install `ns2ios.ipa` (SideStore, [Sideloadly](#notes-and-caveats) — which drops an entitlement, see the notes — or LiveContainer). The first launch compiles the shaders once, with a progress page. |
-| **7** | Copy the game data in, once: the whole `ns2ios` folder into the **root of the Files app** for a library build, or `romfs.img` and `msl\` from `<game>_data\` into the app's own folder under Files for a one-game build (the folders exist after the first launch). |
+| **7** | Copy the game data in, once: the whole `ns2ios` folder into the **root of the Files app** for a library build, or **the whole `<game>_data` folder, as it stands, into the app's own folder under Files** for a one-game build (that folder exists after the first launch, and `romfs.img` and `msl\` inside the copied one are all the game needs). |
 
 **What an install looks like**: the app is called `ns2ios`, and on its first launch it creates a folder of its own in
 the Files app, named after the app. The games themselves (RomFS, shader libraries, DLC) live in Files → `ns2ios` →

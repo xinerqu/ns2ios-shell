@@ -49,15 +49,41 @@ static int romfs_identity_accepts(NSString *img) {
     if (rc != ROMFS_ID_OK && rc != ROMFS_ID_NONE) fprintf(stderr, "[RED] boot: Documents/%s is not the image this build needs (verdict %d); not used\n", img.lastPathComponent.UTF8String, rc);
     return rc == ROMFS_ID_OK || rc == ROMFS_ID_NONE;
 }
+// A folder in Documents that is not a place a game file image can be: the launcher's own folders and the one-folder-per-game data, whose
+// images belong to other games (ns2ios/games/<title ID>/romfs.img). Everything else is a folder the player copied in.
+static BOOL romfs_not_a_data_folder(NSString *name) {
+    static NSArray<NSString *> *skip;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ skip = @[@"ns2ios", @"save", @"temp", @"cheats", @"save-backups", @"msl", @"romfs", @"aoc", @"dm"]; });
+    return !name.length || [name hasPrefix:@"."] || [skip containsObject:name.lowercaseString];
+}
+// 0: Documents/romfs.img itself, 1: another spelling of it in Documents, 2: inside a folder: the closest to the old layout wins
+static int romfs_image_rank(NSString *path, NSString *doc) {
+    if (![path.stringByDeletingLastPathComponent isEqualToString:doc]) return 2;
+    return [path.lastPathComponent isEqualToString:@"romfs.img"] ? 0 : 1;
+}
 // The images in Documents: romfs.img in any letter case, romfs.img itself first. The NSP script writes the image as RomFS.img (extract/<version>/RomFS.img) and the Mac's
 // file system ignores letter case, but iOS's does not: a copy made through Finder or the Files app keeps the source's name, which an exact lookup of romfs.img never finds
+// One level down counts too: a separate-data package leaves the image and its msl folder together in <ipa>_data, and the player copies that
+// folder into Documents as a whole rather than opening it (the packer says so, and the two-copies way still works for those who prefer it)
 static NSArray<NSString *> *romfs_document_images(NSString *doc) {
+    NSFileManager *fm = NSFileManager.defaultManager;
     NSMutableArray<NSString *> *imgs = [NSMutableArray array];
-    for (NSString *n in [NSFileManager.defaultManager contentsOfDirectoryAtPath:doc error:nil])
-        if ([n caseInsensitiveCompare:@"romfs.img"] == NSOrderedSame) [imgs addObject:[doc stringByAppendingPathComponent:n]];
+    for (NSString *n in [fm contentsOfDirectoryAtPath:doc error:nil]) {
+        NSString *p = [doc stringByAppendingPathComponent:n];
+        if ([n caseInsensitiveCompare:@"romfs.img"] == NSOrderedSame) { [imgs addObject:p]; continue; }
+        if (romfs_not_a_data_folder(n)) continue;
+        BOOL dir = NO;
+        if (![fm fileExistsAtPath:p isDirectory:&dir] || !dir) continue;
+        // No recursion: a data folder holds its image at its top, and walking a 300,000-file RomFS folder at boot is what this
+        // used to cost when a folder copy was left behind
+        for (NSString *m in [fm contentsOfDirectoryAtPath:p error:nil])
+            if ([m caseInsensitiveCompare:@"romfs.img"] == NSOrderedSame) { [imgs addObject:[p stringByAppendingPathComponent:m]]; break; }
+    }
     [imgs sortUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
-        BOOL ea = [a.lastPathComponent isEqualToString:@"romfs.img"], eb = [b.lastPathComponent isEqualToString:@"romfs.img"];
-        return ea != eb ? (ea ? NSOrderedAscending : NSOrderedDescending) : [a compare:b];
+        int ra = romfs_image_rank(a, doc), rb = romfs_image_rank(b, doc);
+        if (ra != rb) return ra < rb ? NSOrderedAscending : NSOrderedDescending;
+        return [a compare:b];
     }];
     return imgs;
 }
@@ -104,7 +130,14 @@ static void aoc_locate(void) {
     if (getenv("DM_AOC_DIR")) return;
     NSFileManager *fm = NSFileManager.defaultManager;
     NSString *doc = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0];
-    for (NSString *d in @[[doc stringByAppendingPathComponent:@"aoc"], [NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"aoc"]]) {
+    // The aoc folder beside the game files comes first: a separate-data package keeps romfs.img, msl and aoc in one folder, and
+    // the player copies that folder in whole. Then Documents/aoc (an empty one explicitly selects no DLC), then the app's own.
+    NSMutableArray<NSString *> *dirs = [NSMutableArray array];
+    const char *romfs = getenv("DM_ROMFS");
+    if (romfs) [dirs addObject:[[@(romfs) stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"aoc"]];
+    [dirs addObject:[doc stringByAppendingPathComponent:@"aoc"]];
+    [dirs addObject:[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"aoc"]];
+    for (NSString *d in dirs) {
         BOOL dir = NO;
         if (![fm fileExistsAtPath:d isDirectory:&dir] || !dir) continue;
         setenv("DM_AOC_DIR", d.fileSystemRepresentation, 0);
@@ -393,7 +426,12 @@ static int boot_env(void) {
     NSString *res = NSBundle.mainBundle.resourcePath;
     for (NSString *d in @[@"save", @"temp", @"cheats"]) [fm createDirectoryAtPath:[doc stringByAppendingPathComponent:d] withIntermediateDirectories:YES attributes:nil error:nil];
     // Keep game files, scratch data and local save-backups out of device backups (Documents is backed up by default; a RomFS is many GB and APFS clones inside save-backups upload un-deduplicated). Live saves, logs and the pipeline list stay in the backup
-    for (NSString *d in [@[@"romfs", @"aoc", @"temp", @"ns2ios/games", @"save-backups"] arrayByAddingObjectsFromArray:[romfs_document_images(doc) valueForKey:@"lastPathComponent"]]) {
+    NSMutableArray<NSString *> *exempt = [NSMutableArray arrayWithObjects:@"romfs", @"aoc", @"temp", @"ns2ios/games", @"save-backups", nil];
+    for (NSString *img in romfs_document_images(doc)) {   // the entry it sits in: the image itself, or the data folder that holds it
+        NSString *rel = img.length > doc.length + 1 ? [img substringFromIndex:doc.length + 1] : img;
+        [exempt addObject:[rel componentsSeparatedByString:@"/"].firstObject ?: rel];
+    }
+    for (NSString *d in exempt) {
         NSURL *u = [NSURL fileURLWithPath:[doc stringByAppendingPathComponent:d]]; NSError *e = nil;
         if ([fm fileExistsAtPath:u.path] && ![u setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:&e]) fprintf(stderr, "boot: %s could not be excluded from backup: %s\n", d.UTF8String, e.localizedDescription.UTF8String);
     }
@@ -447,7 +485,7 @@ static int boot_env(void) {
     }
 #endif
     NSString *dm = program_env();
-    if (!dm) { romfs_identity_report(doc); fprintf(stderr, "boot: game files not found (Documents/romfs.img, Documents/romfs or <App>/romfs)\n"); dm_session_events_end_boot_failed(); return 0; }
+    if (!dm) { romfs_identity_report(doc); fprintf(stderr, "boot: game files not found (Documents/romfs.img, a data folder in Documents, Documents/romfs or <App>/romfs)\n"); dm_session_events_end_boot_failed(); return 0; }
     setenv("DM_SAVE", [doc stringByAppendingPathComponent:@"save"].fileSystemRepresentation, 0);
     setenv("DM_TEMP", [doc stringByAppendingPathComponent:@"temp"].fileSystemRepresentation, 0);
     // Atmosphère cheat files the player drops in from the Files app: Documents/ns2ios/cheats/<build ID>.txt, named by the
@@ -536,18 +574,24 @@ static NSString *program_env(void) {
         if ([rows writeToFile:ptsv atomically:YES encoding:NSUTF8StringEncoding error:nil]) setenv("DM_PROGRAMS", ptsv.fileSystemRepresentation, 0);
         fprintf(stderr, "boot: program %d of %s (%zu bytes of launch parameter)\n", n, [[plist stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] stringByReplacingOccurrencesOfString:@"\n" withString:@" "].UTF8String, d.length > 4 ? (size_t)d.length - 4 : 0);
     }
-    // A slim build (--romfs separate: <App>/romfs.id and no game files in the app) keeps its shader library in Documents
-    // beside the RomFS -- several GB that a reinstall would otherwise send again. The library's folder name is the chain
-    // version, so it is copied in as it stands; the player puts both there from the Files app.
-    if (!prog && [fm fileExistsAtPath:[res stringByAppendingPathComponent:@"romfs.id"]]) {
-        NSString *dmsl = [doc stringByAppendingPathComponent:@"msl"];
-        [fm createDirectoryAtPath:dmsl withIntermediateDirectories:YES attributes:nil error:nil];
-        msl = dmsl;
-    }
     NSString *romfs = romfs_locate(prog);
     if (!romfs) return nil;
     fprintf(stderr, "boot: game files %s\n", romfs.fileSystemRepresentation);
     setenv("DM_ROMFS", romfs.fileSystemRepresentation, 0);
+    // A slim build (<App>/romfs.id and no game files in the app) keeps its shader library in Documents beside the RomFS --
+    // several GB that a reinstall would otherwise send again. The packer leaves both in one folder, so a library beside the
+    // image wins (Documents/<ipa>_data/msl, the folder copied in whole); Documents/msl is where the two-copies way puts it.
+    if (!prog && [fm fileExistsAtPath:[res stringByAppendingPathComponent:@"romfs.id"]]) {
+        NSString *beside = [romfs.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"msl"];
+        BOOL dir = NO;
+        if ([fm fileExistsAtPath:beside isDirectory:&dir] && dir) msl = beside;
+        else {
+            NSString *dmsl = [doc stringByAppendingPathComponent:@"msl"];
+            [fm createDirectoryAtPath:dmsl withIntermediateDirectories:YES attributes:nil error:nil];
+            msl = dmsl;
+        }
+        fprintf(stderr, "boot: shader library %s\n", msl.fileSystemRepresentation);
+    }
     // The RomFS of the application's other programs (scripts/pack_nup.py, a Switch 2 Edition's Switch 1 program), which the game mounts by program index (hle_fs.c): in the app beside its
     // RomFS, also when that RomFS is Documents/romfs.img
     NSString *sib = [(prog ? [NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:prog] : NSBundle.mainBundle.resourcePath) stringByAppendingPathComponent:@"romfs_programs"];

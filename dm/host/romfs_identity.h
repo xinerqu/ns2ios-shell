@@ -103,6 +103,7 @@ __attribute__((unused)) static void romfs_id_message(int rc, const romfs_id *wan
     if (rc == ROMFS_ID_DIFFERENT && n > 0 && (size_t)n < cap) n += snprintf(buf + n, cap - (size_t)n, " Found: %" PRIu64 " bytes, index %016" PRIx64 ".", got->size, got->index);
     // How the image gets there without a Mac: the packer leaves it in the <ipa>_data folder beside the package, and the
     // Files app is where the player copies it from (scripts/push_romfs.sh is the Mac route and needs a cable and Xcode).
+    // The whole folder goes in as it stands -- the locator looks one level down and takes the msl beside the image.
     if (rc != ROMFS_ID_BAD && n > 0 && (size_t)n < cap)
-        snprintf(buf + n, cap - (size_t)n, " Open the Files app, this iPhone > %s > Documents, and copy the romfs.img the packer left in the game_data folder beside the IPA, plus its msl folder.", bundle_id);
+        snprintf(buf + n, cap - (size_t)n, " Open the Files app, this iPhone > %s > Documents, and copy the whole folder the packer left beside the IPA into Documents -- it holds romfs.img and msl.", bundle_id);
 }

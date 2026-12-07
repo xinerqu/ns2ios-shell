@@ -3549,9 +3549,9 @@ def main():
                       one(rows, 'name', tid), builds[pkg], tid, msl_out, work, aoc_dir,
                       data_dir=data_dir)
     lap('assemble')
-    # A one-game package reads its shader library from Documents/msl (main.m: the branch that sees romfs.id), so the GL
-    # and Vulkan tables go where that library went. In a library build they stay in the app: DM_MSL_DIR is the framework's
-    # own msl folder there.
+    # A one-game package reads its shader library from Documents/msl, or from the msl folder beside the image when the
+    # whole data folder was copied in (main.m: the branch that sees romfs.id), so the GL and Vulkan tables go where
+    # that library went. In a library build they stay in the app: DM_MSL_DIR is the framework's own msl folder there.
     msl_side = (data_dir / 'msl') if data_dir is not None else (A / 'msl')
     msl_side.mkdir(parents=True, exist_ok=True)
     if vk_out is not None:
@@ -3579,14 +3579,14 @@ def main():
     say('done: %s (%.0f MB)' % (out_ipa, out_ipa.stat().st_size / 1048576))
     say('next: sign it with a sideloading tool (SideStore / Sideloadly / LiveContainer) and install it on the phone')
     if data_dir is not None:
-        # Two things to copy, and each one on its own: the image goes to Documents itself, the shader folder to a folder
-        # of that name. Dragging this whole folder into Documents puts them one level too deep, where nothing looks, so
-        # say it that way rather than naming the folder and hoping.
+        # One copy: the folder as it stands goes into Documents (the host looks one level down for the image and takes the
+        # msl beside it). The two-copies way still works for someone who already does it that way, so it is said too -- but
+        # second, because dragging a folder is what a phone should ask of anyone.
         say('the game files are NOT in the IPA: they are in %s, and go into the app once, from the Files app (on this '
             'iPhone > %s > Documents):' % (data_dir, one(rows, 'name', tid)))
-        say('  1) romfs.img  ->  Documents itself, beside the app folders;  and')
-        say('  2) msl/ (a folder)  ->  Documents, so that Documents/msl holds the shader library')
-        say('copy those two separately; do not drag %s into Documents, which would put them one level too deep.' % data_dir.name)
+        say('  copy the whole folder %s into Documents, as it is -- it holds romfs.img and msl, and the game takes both '
+            'from there' % data_dir.name)
+        say('  (or copy them apart: romfs.img to Documents itself, the msl folder to Documents, giving Documents/msl)')
         say('do it after the first launch, which makes the folders; after that the IPA alone can be reinstalled and '
             'updated without sending the game files again, and the phone says so if the copy is of another version')
     else:
