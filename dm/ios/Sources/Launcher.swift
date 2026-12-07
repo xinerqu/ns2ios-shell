@@ -10,60 +10,18 @@ import os
 
 private func info(_ key: String) -> Any? { Bundle.main.object(forInfoDictionaryKey: key) }
 
-/// Cloud saves: an iCloud Drive folder shared with the Mac app (chosen in its settings window's
-/// Cloud saves row too). The host brings the save in from there when the game starts and
-/// sends it there after each save (dm/host/save_sync.h); the folder is a bookmark (CloudSaves.m).
-private struct IOSCloudSavesRow: View {
-    let checking: Bool
-    let folder: String
-    let note: String
-    let choose: () -> Void
-    let clear: () -> Void
-
-    var body: some View {
-        HStack(spacing: 12) {
-            RowLabel(icon: "icloud", changed: !folder.isEmpty, changedHelp: "Cloud saves enabled") {
-                HStack(spacing: 6) {
-                    Text("Cloud saves")
-                    InfoButton(title: "Cloud saves",
-                               text: "Choose a folder in iCloud Drive, and the same one in the Mac app's Cloud saves. The save comes in when the game starts and goes out after each save; a save that is replaced is kept in save-backups.")
-                }
-                if !folder.isEmpty {
-                    Text((folder as NSString).lastPathComponent)
-                        .font(.footnote).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                }
-                if !note.isEmpty {
-                    Text(note).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            Spacer(minLength: 8)
-            if folder.isEmpty {
-                Button("Choose Folder…", action: choose).disabled(checking)
-            } else {
-                Menu("Change…") {
-                    Button("Choose Another Folder…", action: choose)
-                    Button("Turn Off Cloud Saves", role: .destructive, action: clear)
-                }
-                .disabled(checking)
-                .fixedSize()
-            }
-        }
-    }
-}
-
 private struct LauncherView: View {
     @ObservedObject var m: LauncherModel
     let play: () -> Void
-    @State private var memory = os_proc_available_memory()
     @State private var inAdvanced = false
     @State private var showingCheats = false
     @State private var checking = false
     @State private var check = 0   // which Play the running check is for: one the player went on from without it is dropped
     @State private var report: SaveSyncReport?
     @State private var asking: SaveSyncReport.Step?
-    @State private var pickingCloudFolder = false
-    @State private var cloudFolder = ""
-    @State private var cloudNote = ""
+    /// Cloud saves and the file picker for them (GameSettings.swift): the same model the library's page uses, so the two
+    /// pages cannot come to different conclusions about which folder is chosen.
+    @StateObject private var cloud = CloudSavesState()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The scheme this page paints in. `Surface.ground`/`Surface.box` used to read UIKit's `userInterfaceStyle`,
     /// which `.preferredColorScheme(.dark)` never changes -- so on a phone set to Light the ground came out light
@@ -115,20 +73,10 @@ private struct LauncherView: View {
         .environment(\.colorScheme, .dark)
         .preferredColorScheme(.dark)
         // Native fileImporter above the landscape/portrait split: presents UIDocumentPickerViewController directly (not embedded as a child of a SwiftUI sheet host), avoids per-row Section modifiers (LNPANDY/NX2Apple#315), and keeps picker identity across orientation changes (seedds/nxnative#3278).
-        .fileImporter(isPresented: $pickingCloudFolder, allowedContentTypes: [.folder]) { result in
+        .fileImporter(isPresented: $cloud.picking, allowedContentTypes: [.folder]) { result in
             switch result {
-            case .success(let url):
-                if dm_store_cloud_saves(url) {
-                    cloudNote = "Saved. The game uses this folder when you press Play."
-                    refreshCloudSaves()
-                } else {
-                    cloudNote = "That folder could not be remembered — try a different one."
-                }
-            case .failure(let error):
-                let ns = error as NSError
-                if error is CancellationError || (ns.domain == NSCocoaErrorDomain && ns.code == NSUserCancelledError) { return }
-                fputs("launcher: cloud-save folder picker failed: \(error.localizedDescription)\n", stderr)
-                cloudNote = "That folder could not be opened — try a different one."
+            case .success(let url): cloud.chosen(url)
+            case .failure(let error): cloud.failed(error)
             }
         }
         .confirmationDialog(SaveSyncReport.chooseTitle, isPresented: isAsking(.choose), titleVisibility: .visible, presenting: report) { r in
@@ -147,28 +95,14 @@ private struct LauncherView: View {
             Button(r.sendLabel(here: "iPhone"), role: .destructive) { go(r.localChoice) }   // local:none
             Button("Cancel", role: .cancel) {}
         } message: { r in Text(r.missingMessage(here: "iPhone")) }
-        .task {
-            while !Task.isCancelled {
-                memory = os_proc_available_memory()
-                try? await Task.sleep(for: .seconds(2))
-            }
-        }
         // Rotation turns the screen as soon as it is picked, before Play (front_ios.m dm_rotation_set); the saved pick at once when the screen shows
         .onAppear {
-            refreshCloudSaves()
+            cloud.refresh()
             LanPlay.follow(m)
             if let v = m.values["DM_ROTATION"] { dm_rotation_set(v) }
         }
         .onChange(of: m.values["DM_NETWORK"] ?? "") { _, _ in LanPlay.follow(m) }
         .onChange(of: m.values["DM_ROTATION"]) { _, v in if let v { dm_rotation_set(v) } }
-    }
-
-    private func refreshCloudSaves() {
-        var stale: ObjCBool = false
-        cloudFolder = dm_cloud_saves_path(&stale) ?? ""
-        if stale.boolValue && cloudFolder.isEmpty {
-            cloudNote = "The folder you chose before is no longer readable. Please choose it again."
-        }
     }
 
     private func header(icon size: CGFloat) -> some View {
@@ -200,21 +134,10 @@ private struct LauncherView: View {
             VStack(spacing: 12) {
                 Box {
                     ForEach(m.settings.filter { $0.basic && m.visible($0) }) { SettingLine($0, m).equatable() }
-                    AccountUserRow(checking: checking)
-                    IOSCloudSavesRow(
-                        checking: checking,
-                        folder: cloudFolder,
-                        note: cloudNote,
-                        choose: { pickingCloudFolder = true },
-                        clear: { dm_clear_cloud_saves(); refreshCloudSaves(); cloudNote = "" }
-                    )
                 }
-                if PrewarmManifestUpdate.available || PrewarmUpload.available {
-                    Box {
-                        if PrewarmManifestUpdate.available { PrewarmManifestRow() }
-                        if PrewarmUpload.available { PrewarmUploadRow() }
-                    }
-                }
+                // Who plays and where the cloud save is (GameSettings.swift, shared with the library's page), then the two
+                // prewarm rows: GameExtras brings its own Boxes, the same ones these rows had before they moved out.
+                GameExtras(cloud: cloud, checking: checking)
                 // This fork's cheat panel. Upstream's page is a scroll of Boxes now, where a Section (what CheatsSection is, for
                 // the library page's List) draws nothing: a row opens it in its own list instead, as the library page does.
                 Box {
@@ -229,14 +152,7 @@ private struct LauncherView: View {
                 Box(inset: false) {
                     AdvancedNavRow(changed: advancedChangedCount, open: openAdvanced)
                 }
-                Box {
-                    HStack(spacing: 12) {
-                        RowLabel(icon: "memorychip") { Text("Memory available") }
-                        Spacer(minLength: 8)
-                        Text(ByteCountFormatter.string(fromByteCount: Int64(memory), countStyle: .memory))
-                            .monospacedDigit().foregroundStyle(.secondary)
-                    }
-                }
+                Box { MemoryAvailableRow() }
             }
             .padding(.horizontal, 16).padding(.vertical, 16)
         }
@@ -371,7 +287,13 @@ public func dmShowLauncher(_ viewController: UnsafeMutableRawPointer, _ done: @c
     let dir = getenv("DM_APP_DM").map { URL(fileURLWithPath: String(cString: $0)) } ?? Bundle.main.resourceURL?.appendingPathComponent("dm")
     guard let url = dir?.appendingPathComponent("launcher.json"), let data = try? Data(contentsOf: url) else { return false }
     guard let file = try? JSONDecoder().decode(SettingsFile.self, from: data), !file.settings.isEmpty else { fputs("[RED] launcher: dm/launcher.json cannot be read; starting the game\n", stderr); return false }
-    let model = LauncherModel(file.settings, prefix: gameSettingsPrefix())
+    // The shader-preparation row is ours, not the game's (dm/games/settings.tsv has no such key), so it is added here —
+    // the same definition the library's page uses (GameSettings.swift ShaderPrepSetting), so the two pages cannot drift.
+    let model = LauncherModel(ShaderPrepSetting.rows(data), prefix: gameSettingsPrefix())
+    // The prewarm rows are keyed by title ID, which a shell package does not carry in Info.plist (PrewarmUpload.swift).
+    // In a library app the library's page has already said which game this is; asking now would find several frameworks
+    // and answer none.
+    if PrewarmUpload.pageTitleID == nil { PageTitleID.apply() }
     gameMenuModel = model   // the in-game menu shows and saves the same choices (GameMenu.swift)
     if ProcessInfo.processInfo.environment["DM_LAUNCHER"] == "0" { fputs("launcher: off (DM_LAUNCHER=0)\n", stderr); model.apply(persist: false); return false }
     let parent = Unmanaged<UIViewController>.fromOpaque(viewController).takeUnretainedValue()
@@ -388,6 +310,6 @@ public func dmShowLauncher(_ viewController: UnsafeMutableRawPointer, _ done: @c
     h.modalPresentationStyle = .fullScreen
     host = h
     parent.present(h, animated: false)
-    fputs("launcher: \(file.settings.count) settings shown\n", stderr)
+    fputs("launcher: \(model.settings.count) settings shown\n", stderr)
     return true
 }

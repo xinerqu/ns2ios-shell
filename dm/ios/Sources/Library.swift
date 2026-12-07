@@ -8,6 +8,7 @@
 import PhotosUI
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers   // UTType.folder, for the cloud-save folder picker (GameSettings.swift CloudSavesState)
 
 // MARK: - C interface (main.m)
 
@@ -1026,6 +1027,11 @@ private struct GameDetail: View {
     /// 由 Backdrop.isLight 量出来。设置行的文字是 .primary/.secondary、卡片是 Surface.box，两者都由下方的
     /// .environment(\.colorScheme, …) 决定，所以「按背景选黑白」在这里只需要选一次。
     @State private var lightArt = false
+    /// 云存档的文件夹与选择器（GameSettings.swift）：和单文件页同一个模型，两页不会对「选了哪个文件夹」有不同答案。
+    @StateObject private var cloud = CloudSavesState()
+    /// 「高级设置」就地展开（不 push，见 rightContent 里的说明）。
+    @State private var showAdvanced = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var busy: Bool { model.starting != nil }
 
@@ -1038,25 +1044,7 @@ private struct GameDetail: View {
     /// 「Touch feedback」「Game rumble」那几行一模一样，不另造一套。
     /// 只在壳构建里有意义（包里的库是源码时才有这一步）；将来包里是真 metallib，这一行拨哪边都不会做事。
     private static func settingsWithShaderPrep(_ data: Data) -> [Setting] {
-        let row: [String: Any] = [
-            "env": "DM_SHADER_PREP",
-            "kind": "toggle",
-            "label": LibText.t("首次启动编译全部着色器", "Compile all shaders on first launch"),
-            "note": LibText.t("开：首启多花几分钟，之后游戏里不会因为着色器卡顿。关：直接进游戏，新场景顿一下（约 0.8 秒）。",
-                              "On: a few minutes on the first launch, then no shader stutter. Off: straight in, and a scene you have not seen stutters (~0.8 s)."),
-            "default": "1",
-            "on": "1",
-            "off": "0",
-            "section": LibText.t("着色器", "Shaders"),
-            "level": "basic",
-        ]
-        var rows: [[String: Any]] = []
-        if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let list = obj["settings"] as? [[String: Any]] { rows = list }
-        rows.insert(row, at: 0)
-        guard let merged = try? JSONSerialization.data(withJSONObject: ["settings": rows]),
-              let file = try? JSONDecoder().decode(SettingsFile.self, from: merged) else { return [] }
-        return file.settings
+        ShaderPrepSetting.rows(data)     // the one definition, shared with the one-game page (GameSettings.swift)
     }
 
     /// 这一页的字和卡片都跟一个东西走：背景是亮的就用浅色（黑字白卡），暗的就用深色（白字深卡）。
@@ -1106,7 +1094,19 @@ private struct GameDetail: View {
         // 这一页不显示游戏名（页脚左边已经有大标题）——顶部那条导航栏的半透明底在照片上会露出一块
         // 「很高的框体」，很难看（坤哥 2026-11-08 点名）。背景去掉，只留返回箭头。
         .toolbarBackground(.hidden, for: .navigationBar)
+        // 云存档的文件夹选择器：和单文件页同一件事（GameSettings.swift 的 CloudSavesState），
+        // 用 UIDocumentPicker 直接在上一层弹，不套 SwiftUI sheet（理由见单文件页那处的注释）。
+        .fileImporter(isPresented: $cloud.picking, allowedContentTypes: [.folder]) { result in
+            switch result {
+            case .success(let url): cloud.chosen(url)
+            case .failure(let error): cloud.failed(error)
+            }
+        }
+        .onAppear { cloud.refresh() }
         .task {
+            // 预热的两行按 title ID 找清单，一页一款游戏时可以从 bundle 猜；库里有十二款，只能由这一页告诉它们
+            // 这是哪一款（PrewarmUpload.swift PageTitleID）。
+            PageTitleID.apply(game.tid)
             guard settings == nil else { return }
             let url = game.dmDir.appendingPathComponent("launcher.json")
             // 没有 launcher.json 的游戏（少数）也要有这一行，所以给一份空表当底
@@ -1154,7 +1154,11 @@ private struct GameDetail: View {
             }
 
             Button {
-                settings?.save()                                  // 存到这个游戏的键下；环境变量由 dm_show_launcher 的 applySaved 设
+                settings?.save()                                  // 存到这个游戏的键下
+                // 着色器准备那一行必须在宿主起来之前就在环境里（dm_shader_prep.m 在 main.m:642 读它），
+                // 而 dm_shader_prep.m 读的是**环境**：单文件页由 LauncherModel.apply() 设，库页没有 apply，
+                // 所以这里补一次。之前库页拨这个开关完全没用（2026-12-08 查明）。
+                ShaderPrepSetting.applySaved(tid: game.tid)
                 if settings != nil { setenv("DM_LAUNCHER", "0", 1) }   // 库页就是设置页，不再弹第二个
                 model.start(game)
             } label: {
@@ -1189,17 +1193,59 @@ private struct GameDetail: View {
     }
 
     @ViewBuilder private var rightContent: some View {
+        // 和单文件页同一套内容：先「谁在玩 / 云存档 / 两个预热行」（GameExtras 自带卡片），
+        // 再「可用内存」，再游戏自己的基本设置，最后是「高级设置」（就地展开，和单文件页的二级页是同一个 AdvancedSettingsContent）。
+        // 2026-12-08 之前这里只有游戏自己的设置、且不分基本/高级，所以库页比单文件页少了好几行（坤哥点名）。
+        GameExtras(cloud: cloud)
+        Box { MemoryAvailableRow() }
+            .padding(.top, 10)
         if let m = settings {
             if m.settings.isEmpty {
                 Text(LibText.t("这个游戏没有启动选项。", "This game has no launch options."))
                     .font(.footnote.weight(.semibold)).foregroundStyle(ink)
+                    .padding(.top, 12)
             } else {
                 // 必须走带 @ObservedObject 的那个视图：模型存在 @State 里时**不会**订阅它的变更，
                 // 点开关只改了模型、界面永不重绘 —— 2026-12-06「所有设置都改不了」就是这么来的。
                 GameOptions(m: m, ink: ink)
             }
+            if advancedRows > 0 {
+                // 没有非基本项的游戏（少数小型游戏）不画这一行，免得点开是空的
+                Box(inset: false) {
+                    AdvancedNavRow(changed: advancedChanged) {
+                        if reduceMotion { showAdvanced = true }
+                        else { withAnimation(.snappy(duration: 0.24, extraBounce: 0)) { showAdvanced = true } }
+                    }
+                }
+                .padding(.top, 10)
+            }
+            if showAdvanced {
+                // 就地展开而不是 push：库页的返回箭头是整页的「回库」，push 一层会让它变成「回设置」。
+                VStack(alignment: .leading, spacing: 0) {
+                    AdvancedSettingsContent(m: m)
+                    Button(LibText.t("收起高级设置", "Hide advanced settings")) {
+                        if reduceMotion { showAdvanced = false }
+                        else { withAnimation(.snappy(duration: 0.24, extraBounce: 0)) { showAdvanced = false } }
+                    }
+                    .font(.footnote.weight(.semibold)).foregroundStyle(ink)
+                    .frame(maxWidth: .infinity).padding(.top, 4)
+                }
+                .padding(.top, 8)
+            }
         }
         // 金手指**不再**放这里：库页底部已经有独立的「金手指」按钮，这里是重复入口，去掉
+    }
+
+    /// 高级设置里改了几项（和单文件页 advancedChangedCount 同一判据）。
+    private var advancedChanged: Int {
+        guard let m = settings else { return 0 }
+        return m.settings.filter { !$0.basic && !m.fixed.contains($0.env) && !$0.isDefault(m.values[$0.env] ?? $0.def) }.count
+    }
+
+    /// 这个游戏有没有「高级设置」可展开：没有非基本项（少数小型游戏）就不画那一行，免得点开是空的。
+    private var advancedRows: Int {
+        guard let m = settings else { return 0 }
+        return m.sections(basic: false).reduce(0) { $0 + m.rows(in: $1, basic: false).count }
     }
 
 }
@@ -1213,10 +1259,12 @@ private struct GameOptions: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            // 全部平铺：原来每组是一个折叠的二级目录，Performance 只有 HUD 一项也要点开一次，
-            // 而且折叠起来的东西用户看不见（坤哥 2026-11-08：没必要放二级目录，直接显示）
+            // 基本设置平铺（和单文件页首页同一批行）：游戏自己的「高级」项现在在下面的「高级设置」里就地展开
+            // （AdvancedSettingsContent，和单文件页二级页同一个视图），2026-12-08 起两页的分层一致。
+            // 之前是「全部平铺、不分层」（坤哥 2026-11-08：没必要放二级目录），那是当时只有这一页要把所有东西都摆出来；
+            // 现在两页共用一套分层，库页不再显得比单文件页少东西，也不再显得多东西。
             ForEach(m.sections, id: \.self) { section in
-                let rows = m.rows(in: section)
+                let rows = m.rows(in: section, basic: true)
                 if !rows.isEmpty {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {

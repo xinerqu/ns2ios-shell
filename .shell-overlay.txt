@@ -24,6 +24,7 @@
 + dm/ios/Sources/CheatsView.swift          # the launcher's Cheats section: paste the codes, switch the entries on (no settings row: the list is not known until the text is parsed)
 + dm/ios/Sources/Library.swift             # the game library page of an app that holds several games (DmGame<tid>.framework per game)
 + dm/ios/Sources/GameData.swift            # the game-data page: Documents/ns2ios/games/<tid>/ folders, the orphans a packed-out game leaves behind, and deleting them (the saves stay)
++ dm/ios/Sources/GameSettings.swift        # what a game page shows in both front ends: the shader-preparation row (and its environment at Play), who plays, the cloud folder, memory, the prewarm rows
 + dm/ios/tools/default-background.jpg     # the library's default background, copied into Gen/dm by shell_build.sh
 + dm/ios/tools/app-icon.png               # the shell's own home-screen icon (1024x1024), put in the asset catalog by shell_build.sh
 + dm/ios/Sources/dm_shader_prep.m         # first-launch shader compilation page
@@ -92,6 +93,7 @@
 ~ dm/ios/Sources/front_ios.m     # reads the cheats switches again when Play is pressed: the host loads at launch, before the screen
 ~ dm/ios/Sources/DmGamepad.m    # profile pad_layout overridable at run time (DM_PAD_LAYOUT), for the first launch only
 ~ dm/ios/Sources/LauncherRow.swift # Surface follows SwiftUI's colorScheme (a page hands one down) and a row's name never breaks mid-word
+~ dm/ios/Sources/PrewarmUpload.swift # the two prewarm rows take their title ID from the page or the single DmGame framework, since a shell package has no Info.plist DMTitleID, and look for the library in Documents
 ~ dm/ios/tools/pack_ipa.py      # keep the executable bit when packing on Windows; a big file is deflated in 16 MB blocks by the pool
 
 # --- local only: not part of the assembled tree, and not drift ---

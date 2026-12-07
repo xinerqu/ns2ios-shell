@@ -3,6 +3,35 @@ import Foundation
 import SwiftUI
 import zlib
 
+// MARK: - Which game's title ID the prewarm rows ask for
+
+/// The title ID the prewarm rows (and only they) ask for. Info.plist's DMTitleID is what build_ipa_from_nsp.py writes
+/// for a one-game package; a package made from the game-free shell carries none — shell_build.sh has no game — so the ID
+/// comes from the game at hand: the single DmGame framework in the bundle for a one-game package, and the game whose page
+/// it is for the library's (PageTitleID.apply). Without this the rows were absent from every package this fork makes
+/// (found 2026-12-08, while comparing the two settings pages).
+enum PageTitleID {
+    static var current: String? {
+        if let id = Bundle.main.object(forInfoDictionaryKey: "DMTitleID") as? String,
+           id.wholeMatch(of: #/[0-9A-F]{16}/#) != nil { return id }
+        guard let fw = Bundle.main.privateFrameworksURL,
+              let names = try? FileManager.default.contentsOfDirectory(atPath: fw.path) else { return nil }
+        let games = names.compactMap { n -> String? in
+            guard n.hasPrefix("DmGame"), n.hasSuffix(".framework") else { return nil }
+            let id = String(n.dropFirst(6).dropLast(10))
+            return id.wholeMatch(of: #/[0-9A-F]{16}/#) != nil ? id : nil
+        }
+        return games.count == 1 ? games[0] : nil     // several games: the page passes the one it shows
+    }
+
+    /// Before a game's page is built: tell the rows keyed by title ID which game this is.
+    static func apply(_ tid: String? = nil) {
+        let id = tid ?? current
+        PrewarmUpload.pageTitleID = id
+        PrewarmManifestUpdate.pageTitleID = id
+    }
+}
+
 private final class PrewarmUploadDelegate: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
@@ -20,6 +49,10 @@ enum PrewarmUpload {
     static let setting = "prewarm.upload"
     static let label = "Contribute prewarm lists automatically"
     static let detail = "Sends pso_user.tsv, the game title ID, and version to the nxnative inbox."
+
+    /// The game this page is for (GameSettings.swift PageTitleID.apply): a package made from the game-free shell carries
+    /// no Info.plist DMTitleID, so the row used to be absent from every package this fork makes.
+    static var pageTitleID: String?
     static let filteredHeader = "# prewarm-filtered-v1"
     private static let receipt = "prewarm.uploadedDigest"
     private static let maxBytes = 32 * 1024 * 1024
@@ -48,7 +81,7 @@ enum PrewarmUpload {
               var url = URLComponents(string: endpoint), url.scheme == "https",
               url.host == "script.google.com", url.path.wholeMatch(of: #/\/macros\/s\/[A-Za-z0-9_-]+\/exec/#) != nil,
               url.user == nil, url.password == nil,
-              let title = Bundle.main.object(forInfoDictionaryKey: "DMTitleID") as? String,
+              let title = pageTitleID ?? PageTitleID.current,
               title.wholeMatch(of: #/[0-9A-F]{16}/#) != nil,
               let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
               version.wholeMatch(of: #/[A-Za-z0-9][A-Za-z0-9 ._+()-]{0,63}/#) != nil else { return nil }
@@ -321,10 +354,13 @@ enum PrewarmManifestUpdate {
     private static let session = URLSession(configuration: .ephemeral, delegate: PrewarmManifestDelegate(allowedHost: host), delegateQueue: nil)
 
     static var titleID: String? {
-        guard let title = Bundle.main.object(forInfoDictionaryKey: "DMTitleID") as? String,
+        guard let title = pageTitleID ?? PageTitleID.current,
               title.wholeMatch(of: #/[0-9A-F]{16}/#) != nil else { return nil }
         return title
     }
+
+    /// The game this page is for (GameSettings.swift PageTitleID.apply), as PrewarmUpload's.
+    static var pageTitleID: String?
 
     static var sourceURL: URL? {
         guard let title = titleID else { return nil }
@@ -342,10 +378,17 @@ enum PrewarmManifestUpdate {
         if fm.fileExists(atPath: res.appendingPathComponent("dm/programs.txt").path)
             || fm.fileExists(atPath: res.appendingPathComponent("dm/programs.tsv").path) { return false }
         if fm.fileExists(atPath: res.appendingPathComponent("dm/c1_full.tsv").path) { return true }
-        let mslDirs = [
+        // The shader library, wherever this package keeps it: inside the app (a package that carries the game files) or
+        // the game's own folder in Documents (a package whose data is copied in separately, which is every package this
+        // fork makes now: <Documents>/ns2ios/games/<TID>/msl/b-<chain>.img).
+        var mslDirs = [
             Bundle.main.builtInPlugInsURL?.appendingPathComponent("ShaderLibraries.bundle/Contents/Resources/msl"),
             res.appendingPathComponent("msl")
         ].compactMap { $0 }
+        if let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first,
+           let title = titleID {
+            mslDirs.append(docs.appendingPathComponent("ns2ios/games/\(title)/msl"))
+        }
         for dir in mslDirs {
             if let msl = try? fm.contentsOfDirectory(atPath: dir.path),
                msl.contains(where: { $0.hasPrefix("b-") }) { return true }
