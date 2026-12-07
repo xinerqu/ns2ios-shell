@@ -44,7 +44,38 @@ diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
      }
      front_ios_audio_watch();
  #if defined(__IPHONE_27_0)   // compiled only with an SDK that has the scene accessory API
-@@ -220,6 +240,9 @@
+@@ -168,6 +188,22 @@
+ }
+ #endif
+ // The game view, the pad and the frame-rate counter are made once the launcher has set the switches they read (DM_SHOW_FPS, DM_METAL_HUD); the host's loading began at app launch (main.m)
++
++// DM_USER comes from three places: the launch environment or an env.txt file (fixed: whoever set it meant it), or this
++// screen writing the saved account.user just before a game starts. Only the first is "fixed" as far as the settings row
++// is concerned: the second changes whenever the player picks another user, and treating it as fixed is why the user row
++// said "set in env.txt" and disabled its menu after one Play, in the same run (坤哥 2026-12-08: clicking it did nothing).
++static int g_user_from_saved;   // 1 once this screen has written DM_USER itself
++int dm_user_written_here(void) { return g_user_from_saved; }
++
++// The row picked another user: drop the value written for the last Play, so the next one applies the new choice
++// (startGame below re-applies it from account.user, and effectiveSlot reads the preference again).
++void dm_forget_user_env(void) {
++    if (!g_user_from_saved) return;
++    unsetenv("DM_USER");
++    g_user_from_saved = 0;
++}
++
+ - (void)startGame {
+     if (self.game) return;
+     const char *net = getenv("DM_NETWORK");
+@@ -183,6 +219,7 @@
+         if (slot > 0 && (mask & (1u << slot))) {
+             char num[4]; snprintf(num, sizeof num, "%d", slot + 1);
+             setenv("DM_USER", num, 0);
++            g_user_from_saved = 1;   // ours, not the player's env file: dm_forget_user_env() may take it away again
+         }
+     }
+     front_hud_env();   // apply the Play selection before the device check and game view (GitHub issue #840)
+@@ -220,6 +257,9 @@
      [self.view setNeedsLayout]; [self.view layoutIfNeeded];
      UIApplication.sharedApplication.idleTimerDisabled = YES;
      tv_attach();   // a TV connected while the launcher showed
@@ -54,7 +85,7 @@ diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
      front_ios_boot();
  }
  - (void)viewDidLayoutSubviews {
-@@ -262,12 +285,17 @@
+@@ -262,12 +302,17 @@
  - (void)viewDidAppear:(BOOL)a {
      [super viewDidAppear:a];
      if (!front_ios_boot_ok() && front_ios_boot_message() && !self.presentedViewController) {   // a slim build whose game file image is missing or another version (main.m)

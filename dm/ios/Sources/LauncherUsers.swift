@@ -25,6 +25,14 @@ private func dm_account_custom_nickname(_ user: Int32, _ out: UnsafeMutablePoint
 private func dm_account_parse_user_env(_ value: UnsafePointer<CChar>?) -> Int32
 @_silgen_name("dm_account_save_dir")
 private func dm_account_save_dir(_ out: UnsafeMutablePointer<CChar>?, _ cap: Int, _ save: UnsafePointer<CChar>?, _ user: Int32) -> Int32
+#if !os(macOS)
+// front_ios.m: 1 when the front end itself wrote DM_USER for the last Play, and a way to take it back. The Mac window has
+// no front end (it starts a game through a command line), so there it is always "not ours".
+@_silgen_name("dm_user_written_here")
+private func dm_user_written_here() -> Int32
+@_silgen_name("dm_forget_user_env")
+private func dm_forget_user_env()
+#endif
 
 enum AccountUsers {
     static let prefKey = "account.user"
@@ -140,10 +148,19 @@ struct AccountUserRow: View {
     @State private var users: [AccountUsers.Entry] = []
     @State private var corrupt = false
     @State private var selectedSlot = 0
-    /// Read when the body is drawn, not once when the view is made: DM_USER is set by the game's start (and cleared by
-    /// nothing), so a value captured at init made the row stay "set in env.txt" — and its menu disabled — after one play
-    /// (坤哥 2026-12-08: the row would not open).
-    private var fixedEnv: String? { AccountUsers.fixedEnvValue() }
+    /// Read when the body is drawn, not once when the view is made: DM_USER is set by the game's start, so a value
+    /// captured at init made the row stay "set in env.txt" — and its menu disabled — after one play.
+    /// The value the front end wrote for the last Play does not count, only one an env file or the launch set:
+    /// `dm_user_written_here()` is 1 for the former, and picking another user clears it (`dm_forget_user_env`).
+    /// Without that split the row disabled itself for the rest of the run (坤哥 2026-12-08: the name could not be changed).
+    private var fixedEnv: String? {
+        #if os(macOS)
+        return AccountUsers.fixedEnvValue()
+        #else
+        guard dm_user_written_here() == 0 else { return nil }
+        return AccountUsers.fixedEnvValue()
+        #endif
+    }
 
     #if !os(macOS)
     @State private var showingAdd = false
@@ -201,6 +218,12 @@ struct AccountUserRow: View {
                     Button {
                         AccountUsers.select(u.slot)
                         selectedSlot = u.slot
+                        #if !os(macOS)
+                        // The last Play wrote that user's number into DM_USER; drop it so the next Play applies this one
+                        // (front_ios.m, dm_forget_user_env). Without it the choice was stored but never used.
+                        dm_forget_user_env()
+                        #endif
+                        reload()
                     } label: {
                         if u.slot == selectedSlot {
                             Label(AccountUsers.displayLabel(u, among: users), systemImage: "checkmark")
@@ -376,6 +399,8 @@ struct AccountUserRow: View {
             return
         }
         AccountUsers.select(slot)
+        selectedSlot = slot
+        dm_forget_user_env()
         reload()
     }
 

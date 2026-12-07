@@ -424,23 +424,28 @@ struct InfoButton: View {
     @State private var shown = false
     @State private var over = false
 
-    static let reach: CGFloat = 4
+    /// The tap target, in points: the glyph is 14 pt, and a 26 pt square around it is what a thumb hits. The old shape
+    /// was the glyph plus 4 pt of padding followed by `padding(-4)`, which shrank the button's own frame below the glyph:
+    /// on the phone the button then answered only on its very centre, and the user row's "!" looked dead
+    /// (坤哥 2026-12-08: "the exclamation mark after User does nothing either").
+    static let side: CGFloat = 26
 
     var body: some View {
         Button { shown.toggle() } label: {
             Image(systemName: "info.circle").symbolVariant(shown ? .fill : .none)
+                .font(.system(size: 14, weight: .regular))
                 .foregroundStyle(shown || over ? HierarchicalShapeStyle.primary : .secondary)
-                .padding(Self.reach).contentShape(.rect)
+                .frame(width: Self.side, height: Self.side)
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .accessibilityHint(text)
         #if os(macOS)
         .background(InfoPopover(text: text, shown: $shown))
-        .padding(-Self.reach)
         .onHover { over = $0 }
         .animation(.easeOut(duration: 0.1), value: over)
         .help(text)
         #else
-        .padding(-Self.reach)
         .popover(isPresented: $shown) {
             // The popover takes its content's ideal size, so the text must report its wrapped height; the scroll view keeps the largest text sizes readable.
             ScrollView {
@@ -519,7 +524,9 @@ private struct InfoPopover: NSViewRepresentable {
             popover.behavior = .applicationDefined
             popover.animates = false
             self.popover = popover
-            popover.show(relativeTo: anchor.bounds.insetBy(dx: InfoButton.reach, dy: InfoButton.reach), of: anchor, preferredEdge: anchor.isFlipped ? .maxY : .minY)
+            // The anchor is the whole 26 pt button (see InfoButton.side); 8 pt inside it keeps the popover's arrow
+            // pointing at the glyph rather than at the button's edge.
+            popover.show(relativeTo: anchor.bounds.insetBy(dx: 8, dy: 8), of: anchor, preferredEdge: anchor.isFlipped ? .maxY : .minY)
             if let bubble = box.window, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
                 bubble.alphaValue = 0
                 NSAnimationContext.runAnimationGroup { $0.duration = 0.15; $0.timingFunction = CAMediaTimingFunction(name: .easeOut); bubble.animator().alphaValue = 1 }

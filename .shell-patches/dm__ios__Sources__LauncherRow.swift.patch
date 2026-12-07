@@ -121,7 +121,51 @@ diff --git a/dm/ios/Sources/LauncherRow.swift b/dm/ios/Sources/LauncherRow.swift
                              .transition(.opacity)
                      }
                  }
-@@ -681,23 +745,29 @@
+@@ -360,23 +424,28 @@
+     @State private var shown = false
+     @State private var over = false
+ 
+-    static let reach: CGFloat = 4
++    /// The tap target, in points: the glyph is 14 pt, and a 26 pt square around it is what a thumb hits. The old shape
++    /// was the glyph plus 4 pt of padding followed by `padding(-4)`, which shrank the button's own frame below the glyph:
++    /// on the phone the button then answered only on its very centre, and the user row's "!" looked dead
++    /// (坤哥 2026-12-08: "the exclamation mark after User does nothing either").
++    static let side: CGFloat = 26
+ 
+     var body: some View {
+         Button { shown.toggle() } label: {
+             Image(systemName: "info.circle").symbolVariant(shown ? .fill : .none)
++                .font(.system(size: 14, weight: .regular))
+                 .foregroundStyle(shown || over ? HierarchicalShapeStyle.primary : .secondary)
+-                .padding(Self.reach).contentShape(.rect)
++                .frame(width: Self.side, height: Self.side)
++                .contentShape(.rect)
+         }
+         .buttonStyle(.plain)
++        .accessibilityHint(text)
+         #if os(macOS)
+         .background(InfoPopover(text: text, shown: $shown))
+-        .padding(-Self.reach)
+         .onHover { over = $0 }
+         .animation(.easeOut(duration: 0.1), value: over)
+         .help(text)
+         #else
+-        .padding(-Self.reach)
+         .popover(isPresented: $shown) {
+             // The popover takes its content's ideal size, so the text must report its wrapped height; the scroll view keeps the largest text sizes readable.
+             ScrollView {
+@@ -455,7 +524,9 @@
+             popover.behavior = .applicationDefined
+             popover.animates = false
+             self.popover = popover
+-            popover.show(relativeTo: anchor.bounds.insetBy(dx: InfoButton.reach, dy: InfoButton.reach), of: anchor, preferredEdge: anchor.isFlipped ? .maxY : .minY)
++            // The anchor is the whole 26 pt button (see InfoButton.side); 8 pt inside it keeps the popover's arrow
++            // pointing at the glyph rather than at the button's edge.
++            popover.show(relativeTo: anchor.bounds.insetBy(dx: 8, dy: 8), of: anchor, preferredEdge: anchor.isFlipped ? .maxY : .minY)
+             if let bubble = box.window, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                 bubble.alphaValue = 0
+                 NSAnimationContext.runAnimationGroup { $0.duration = 0.15; $0.timingFunction = CAMediaTimingFunction(name: .easeOut); bubble.animator().alphaValue = 1 }
+@@ -681,23 +752,29 @@
      }
  }
  
@@ -155,7 +199,7 @@ diff --git a/dm/ios/Sources/LauncherRow.swift b/dm/ios/Sources/LauncherRow.swift
                      .font(.system(size: 11, weight: .semibold))
                      .foregroundStyle(.tertiary)
                      .accessibilityHidden(true)
-@@ -707,7 +777,28 @@
+@@ -707,7 +784,28 @@
          }
          .buttonStyle(PressRow())
          .animation(.snappy(duration: 0.2), value: changed)
@@ -185,7 +229,7 @@ diff --git a/dm/ios/Sources/LauncherRow.swift b/dm/ios/Sources/LauncherRow.swift
      }
  }
  
-@@ -875,6 +966,18 @@
+@@ -875,6 +973,18 @@
          }
          #endif
          if let res = Bundle.main.resourcePath { paths.append(res + "/dm/env.txt") }
@@ -204,7 +248,7 @@ diff --git a/dm/ios/Sources/LauncherRow.swift b/dm/ios/Sources/LauncherRow.swift
          var taken = Set<String>()
          return paths.compactMap { path in
              guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
-@@ -914,18 +1017,18 @@
+@@ -914,18 +1024,18 @@
          VStack(alignment: .leading, spacing: 0) {
              ForEach(Array(sections.enumerated()), id: \.element) { i, section in
                  let rows = m.rows(in: section, basic: false)
@@ -226,7 +270,7 @@ diff --git a/dm/ios/Sources/LauncherRow.swift b/dm/ios/Sources/LauncherRow.swift
                  ForEach(Array(files.enumerated()), id: \.offset) { i, file in
                      Box {
                          ForEach(file.lines, id: \.key) { line in
-@@ -955,16 +1058,10 @@
+@@ -955,16 +1065,10 @@
                      .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, i == files.count - 1 ? 0 : 12)
                  }
              }
