@@ -64,7 +64,12 @@ class StorageBounds(unittest.TestCase):
         import dmsh_rewrite
         plain = dmsh_rewrite.sparse_storage_inline(msl, 'cs')
         self.assertIn('\nstatic\nuint dmsh_sparse_storage_load(', plain)
-        self.assertIn('\nstatic inline __attribute__((always_inline))\nuint dmsh_sparse_storage_load(', dmsh_rewrite.sparse_storage_inline(plain, 'ms'))
+        self.assertIn(f'constant bool dm_sparse_off [[function_constant({abi.SPARSE_OFF_FC})]];', plain)
+        self.assertIn('if (!dm_sparse_live) return ', plain)
+        mesh = dmsh_rewrite.sparse_storage_inline(plain, 'ms')
+        self.assertIn('\nstatic inline __attribute__((always_inline))\nuint dmsh_sparse_storage_load(', mesh)
+        self.assertEqual(mesh.count('dm_sparse_off [[function_constant('), 1)
+        self.assertEqual(mesh.count('if (!dm_sparse_live)'), 1)
         kinds = {b['kind'] for b in binds}
         self.assertIn(abi.KIND_SBLEN, kinds)
         ubo = [b for b in binds if b['kind'] == abi.KIND_SBUF_UBO]
@@ -72,6 +77,21 @@ class StorageBounds(unittest.TestCase):
         self.assertEqual(len(ubo), 1); self.assertIn('sbx', ubo[0])
         self.assertEqual(len(sbuf), 1); self.assertIn('sbx', sbuf[0])
         self.assertNotEqual(ubo[0]['sbx'], sbuf[0]['sbx'])
+
+    def test_merged_uniform_pointers_do_not_use_the_next_word_as_size(self):
+        # Lane zero reads through c[3][0x10]; the other lanes use a second pointer. The game's
+        # pointers are adjacent, so c[3][0x18] is the low word of a pointer, not a byte count.
+        isetp_ne = 0x5b6a038000000007 | RZ << 20 | PT << 16 | 8 << 8
+        bra_if_nonzero = 0xe24000000280000f  # @P0 BRA from 0x18 to 0x48
+        bra_to_load = 0xe24000000187000f    # BRA from 0x38 to 0x58
+        for slot, offset in ((3, 0x18), (0, 0x110)):
+            with self.subTest(slot=slot):
+                body = code(s2r_tid(8), isetp_ne, bra_if_nonzero, mov_c(2, 3, 0x10), mov_c(3, 3, 0x14),
+                            bra_to_load, mov_c(2, slot, offset), mov_c(3, slot, offset + 4), ldg(4, 2), sts(4, 8), EXIT)
+                res, msl, bindings = self.translate(dict(stage='cs', shared=0x1000), body)
+                self.assertIn(abi.KIND_GMEM_MAP, [b['kind'] for b in bindings], msl)
+                slots = [(s['cb_slot'], s['cb_offset']) for s in res['sbufs'] if s['cb_slot'] != 0xff]
+                self.assertEqual(slots, [(0, 0x110 // 4)] if slot == 0 else [])
 
     def test_a_pushed_address_load_and_atomic_are_bounded(self):
         # c0 as test_dmsh_nvn2_buffers.py's: push block 1 at 0x10 holds one buffer entry (c[24] + 0x100). A load at the thread's offset from it, and an atomic add at its start

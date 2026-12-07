@@ -221,6 +221,14 @@ A game may tell NVN objects apart by their bytes, without an NVN call. A host re
 - **Check:** `check_t_descriptor_pools` initializes 20 pools of each kind, registers beyond the former limit, then checks that a reused range starts empty.
 - **Found on:** [Wargroove](../../dm/games/01000F0002BB6000/README.md#mac-checks).
 
+### A texture pool of the device's maximum size
+
+- **Symptom:** black window and silence from the start, no frame presented, and the host's memory growing past 100 GB. The main thread spends its time in `__bzero` under `mtl_reg_tex` (the `realloc_or_die` / `memset` growth of `g_treg`). FireRed's first texture registration arrived as ID `0x684b6909`.
+- **Cause:** `dpool_init` accepted at most `2^20 - 1` entries, but `nvnDeviceGetInteger` reports `2^20` as `MAX_TEXTURE_POOL_SIZE` (item `0x24`). Pokémon FireRed creates its only texture pool with that size in unzeroed storage and ignores the return value. Because a refused pool was not written, `nvn_dpool_base` read garbage from the game's storage and added it to ID 256 (from the game's free list at `main+0x624f4`).
+- **Fix:** `dpool_init` writes an empty pool (`n = 0`, base `0`) up front so no refusal path (invalid size or full table) can leave guest bytes behind, and accepts a full `2^20`-entry texture pool at base `0` truthfully while keeping `0xfffff` outside multi-pool ranges (`base > 0`) so `bound_handle`'s 20-bit clamp cannot alias a live slot. All four descriptor registration entry points (`RegisterTexture`, `RegisterImage`, `RegisterSampler`, `RegisterSamplerBuilder`) validate `0 <= id < pool->n` through `dpool_slot` and drop refused or out-of-range registrations with one red line.
+- **Check:** `make -C dm/gfx/tests GAME=0100554023408000 check_t_descriptor_pools` (`full_size_pool`: a `2^20` texture pool in garbage-filled storage initializes at base `0` with `GetSize == 2^20`, resolves and clears slot `0xfffff`, refuses a second pool with zeroed storage, keeps `0xfffff` out of non-zero-base multi-pool allocations and reuse, and drops refused/out-of-range texture, image and sampler registrations). Reported and reproduced on Pokémon FireRed in [PR #3703](https://github.com/seedds/nxnative/pull/3703).
+- **Found on:** [Pokémon FireRed Version](../../dm/games/0100554023408000/README.md), after `8f33ecac`.
+
 ### The sparse tile layout of a texture
 
 - **Symptom:** `[RED] NVN unimplemented function called: nvnTextureBuilderGetSparseTileLayout`, then an out-of-memory abort in Unreal's allocator (`Failed to allocate 1879113728 bytes from Standard Allocator`, on `DM_DBG=1`).
@@ -510,6 +518,14 @@ A game may tell NVN objects apart by their bytes, without an NVN call. A host re
 - **Check:** `make -C dm/gfx/tests GAME=0400486024DEC000 check_t_capture check_t_capture_live`: `t_capture` checks sparse `CAP_REGN` + `CAP_RSPA` round-tripping; `t_capture_live` registers a `BIG_MIN` (256 MiB) chunked pool in `g_big` with two aliased textures at one untouched offset (64×64 then 1024×1024), a packaged texture at another untouched offset, and buffer copies before and between submits, verifying sparse capture size (`< 16 MiB` raw) and bit-for-bit replay across `--repeat 2` and `--warm 2`. Live Ocarina of Time frame-600 footprint measurement with the sparse path remains **open**.
 - **Found on:** [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md) ([PR #1574](https://github.com/seedds/nxnative/pull/1574)).
 
+### Dynamic sparse physical backing span table
+
+- **Symptom:** games with more than 256 active sparse virtual-pool mappings cause `nvn_sparse_read_alias` to report every address as sparse-aliased, defeating CPU-clean fast paths (`draw_copy_defer`, `ub_snap`, `sub_copy_defer_ub`, `geo_index_wait`).
+- **Cause:** `g_vp_backing` (`dm/gfx/nvn/hle_nvn.c`) was a fixed 256-entry array (`VP_BACKING_N = 256`); once more than 256 physical backing spans were registered, `g_vp_backing_n` latched to `-1` (overflow), making `nvn_sparse_read_alias` return `1` unconditionally for the rest of the process.
+- **Fix:** replaced the fixed array with a dynamically growing sorted `vp_backing_span` array (`g_vp_backing`, `g_vp_backing_cap`) using binary search on insert/lookup so arbitrarily many sparse runs stay exact without overflowing.
+- **Check:** `t_sparse_copy` inserts 300 distinct physical backing spans and verifies that `nvn_sparse_read_alias` still distinguishes mapped backing spans from unmapped addresses (108 checks, 0 failed).
+- **Found on:** [The Witcher 3: Wild Hunt — Nintendo Switch 2 Edition](../../dm/games/040012F028BC2000/README.md#found-on-this-game) (590+ sparse runs).
+
 ## Command memory
 
 ### Bound render targets outlive command recordings
@@ -795,6 +811,14 @@ Games read this count as a position in their own command memory and size their h
 - **Check:** `t_tex_layout` covers nine driver-derived shapes; four fail before the fix. `t_tex` also decodes packaged 3D markers at independently calculated addresses and checks mip dimensions and offsets; `t_deswz_gpu` checks both packaged 3D layouts across six mips on Metal. For flag 0x200 see [Minimal texture layouts](#minimal-texture-layouts); linear compressed-texture uploads are outside these storage checks.
 - **Found on:** [The Legend of Zelda: Tears of the Kingdom](../../dm/games/0100F2C0115B6000/README.md): digitalhivehub's driver probes in [PR #11](https://github.com/seedds/nxnative/pull/11), ported through MacNativeGames `3c482a7` and [PR #201](https://github.com/seedds/nxnative/pull/201). Validated here with CPU and synthetic Mac GPU tests; packaged 3D / linear BC gameplay and the iPhone have not been rechecked.
 
+### Explicit one-GOB texture layouts
+
+- **Symptom:** the title logo and controller icons look like separated blocks while the rest of the scene draws correctly.
+- **Cause:** NVN2 texture flag `0x2000` selects one-GOB blocks for an ordinary block-linear texture. The host used the automatic block height. The 2048×1004 BC3 title texture occupies 2 MiB either way, so comparing allocation sizes could not detect the error.
+- **Fix:** use one GOB for the automatic layout when this flag is set. If `MINIMAL_LAYOUT` is also set, retain its rule that keeps the automatic height when both layouts use the same space. Explicit packaged layouts and sparse tile layouts retain precedence.
+- **Check:** SDK 22.2.0's layout code under Unicorn selected height 0 with `0x2000` and height 4 with either 0 or `0x2200` for the title texture. The offline probe supplied a synthetic sampled-texture kind after the layout calculation. Decoding the captured guest bytes at height 0 restored the logo, and the development host drew the title and menus correctly.
+- **Found on:** [The Witcher 3: Wild Hunt — Nintendo Switch 2 Edition](../../dm/games/040012F028BC2000/README.md).
+
 ### Minimal texture layouts
 
 - **Symptom:** huge stretched terrain walls and ceilings, flickering, while characters and the HUD are right: `WriteTexels` into a texture overwrote the mesh data stored right after it.
@@ -915,6 +939,14 @@ Games read this count as a position in their own command memory and size their h
 - **Fix:** a new texture in a `CPU_NO_ACCESS` pool whose storage holds data starts with that content, uploaded once (`tex_init_fill` in `nvn_mtl.m`); it stays a GPU texture that can be rendered into, with no re-upload on page writes. A linear one is made on the pool's buffer in any pool (`tex_linear`). Left out: storage of zeros, `COMPRESSIBLE` textures in a `CPU_NO_ACCESS` pool (render targets in Rhythm Heaven Groove, in their own 0xa1 pools; their memory means nothing without the compression tags — [a pool the CPU writes is different](#compressible-in-a-pool-the-cpu-writes-is-only-a-hint)), multisample, depth / stencil and sparse ones.
 - **Found on:** [Rhythm Heaven Groove](../../dm/games/0100D9F01D474000/README.md) (SDK 21.4.0): the sprite shader (`40adb3021c79b155`) computes texture × colour multiply + colour add and discards a fragment whose alpha is 0 (the `CBDUMP`: multiply 1, add 0); 245 pools by the first screens, each holding one texture at offset 0, 17 block-linear BC7 (flag `IMAGE`, no packaged layout) and 228 linear R8 (`IMAGE | LINEAR`).
 - **Check:** found by a census of every texture's pool flags, flags, format and whether its storage held data at creation (a temporary line under `DM_NVN_LOG`).
+
+### An image initialized from mapped virtual pages
+
+- **Symptom:** UI geometry draws, but its glyph atlas samples zero and the text disappears.
+- **Cause:** the game maps physical pages that already hold the pixels into a virtual pool. The ordinary Metal texture created for a shader-writable `IMAGE` starts empty because the first-use fill excluded virtual pool storage.
+- **Fix:** `tex_init_fill` reads mapped pages through `nvn_sparse_copy` for textures it initializes as ordinary Metal textures. The fill runs once, so later image writes still live in the Metal texture. Textures that Metal places directly on sparse storage use their existing mapping path.
+- **Found on:** [DOOM Eternal](../../dm/games/0100B1A00D8CE000/README.md). Its 1152×1280 R8 atlas held 958,446 nonzero guest bytes at first use, while Metal readback held zeros. The title prompt and offline notice became legible with the fix.
+- **Check:** `t_sparse_copy` reads back a 128×128 writable RGBA8 image initialized from virtual pages.
 
 ### `COMPRESSIBLE` in a pool the CPU writes is only a hint
 
@@ -1238,6 +1270,14 @@ Games read this count as a position in their own command memory and size their h
 - **Fix:** for a verified CPU upload call site, the recording owns the source bytes, along with its strides and texture description. The queued command uses them to fill the Metal staging arena before running the ordered blit. The build ID and return address identify the CPU upload routine because NVN also supports buffer-to-texture copies whose source is written by the GPU.
 - **Found on:** [Catherine: Full Body](../../dm/games/0100BF00112C0000/README.md#rendering).
 
+### CPU staging overwritten after submission before a texture upload
+
+- **Symptom:** UI button icons or streamed textures render blank or corrupted when a game uploads many textures through a staging ring buffer during boot or loading (in BioShock Infinite, every small prompt icon except A, B, and three D-pad directions rendered blank, including X/Y, L/R, ZL/ZR, and the right-stick camera tutorial icon; [issue #3711](https://github.com/seedds/nxnative/issues/3711)).
+- **Cause:** on Switch hardware the GPU starts consuming a submission immediately at `nvnQueueSubmitCommands`, whereas `nq_worker` replays asynchronously and may spend tens of milliseconds creating Metal textures and encoding blits before committing the Metal command buffer. A game whose CPU staging ring wraps without a GPU fence — BioShock Infinite's 64 MiB `CPU_UNCACHED | GPU_CACHED` ring (`[main+0x2feb4e0]`) flushes at 32 MiB (`main+0x185d250`) and relies on the GPU draining the first half while the CPU writes the second — overwrites the live zero-copy pool buffer (~10 ms after Submission #1, at `ser=368`) before Metal encodes or runs Submission #1's `copy_b2t` blits (`ser=43..55`).
+- **Fix:** general (`host`-bound) submit-time `OP_COPY_B2T` snapshotting (`mtl_b2tq` in `nvn_mtl.m` and `nvn_queue.inc`, mirroring `mtl_ubq` for uniforms; `DM_NVN_B2T_SNAP=0` disables it). During `nq_flatten`, when no in-submit or cross-submission `WaitEvent`/`GL` sync is pending (`!j->waits`), the copy is not already a `DM_COPY_SNAPSHOT`, and the source lies in a CPU-accessible, non-sparse-aliased, host-readable pool (`!(flags & CPU_NO_ACCESS)`), the source bytes are copied once into pooled 256-byte-aligned `StorageModeShared` Metal slabs linked into `ubwp_watermark()` and trimmed idle or under `mem_trim()` (with a soft cap that waits only on already-committed `refs == 0` slabs). At replay, `copy_b2t` binds the snapshot directly unless the GPU wrote that range (`g_sbw_over`, `g_pend_over`, `pend_hits`, `sbw_hits`, or `ubwp_since` against `t->done`), falling back to the live zero-copy pool buffer in strict GPU command order.
+- **Check:** `make -C dm/gfx/tests GAME=0100D560102C8000 check_t_b2t_snap` under `MTL_DEBUG_LAYER=1` and `DM_RES_CHECK=1` across `DM_NVN_B2T_SNAP=1/0`, `DM_NVN_UB_SNAP=2/0`, and `DM_NVN_ENC_THREAD=0/1` covers post-submit overwrites (RGBA8, strided RGBA8, unaligned BC3), legal pre-submit fills and handle resubmission, same-submission GPU writes (`CopyBufferToBuffer`, `ClearBuffer`, `CopyTextureToBuffer`), cross-submission in-flight GPU writes (`ubwp_since`), `WaitEvent` suppression, `CPU_NO_ACCESS` skip, and oversized slab `b2tq_trim(0)`.
+- **Found on:** [BioShock Infinite: The Complete Edition](../../dm/games/0100D560102C8000/README.md) ([issue #3711](https://github.com/seedds/nxnative/issues/3711)).
+
 ### Unaligned buffer-to-texture and texture-to-buffer copies
 
 - **Symptom:** uploaded compressed or uncompressed textures render distorted, striped or blocky, and Metal readback matches the source bytes shifted backwards by 1–2 bytes; `MTL_DEBUG_LAYER=1` aborts with `sourceOffset (...) must be a multiple of ... bytes` or rejects misaligned row/image strides.
@@ -1389,6 +1429,14 @@ Games read this count as a position in their own command memory and size their h
 - **Cause:** the renderer reads a texture builder's storage back before it initializes the texture; the host had the texture's getters (`nvnTextureGetMemoryPool` / `Offset` / `RawStorageClass`) but not the builders'.
 - **Fix:** the texture, buffer and event builders return the pool and offset `SetStorage` stored (the pool getters return its address, as `nvnTextureGetMemoryPool` does; the [buffer and texture query declarations are now corrected](#builder-queries-return-pointers-and-retained-state); event queries still use `NVN_NOPROTO`), and the texture builder's raw storage class is the texture's (1): it only names the page kind a virtual pool maps (`NVNmappingRequest.storageClass`), which the host's virtual pools do not distinguish.
 - **Found on:** [EA SPORTS FC 27](../../dm/games/0100C49025D3E000/README.md) (SDK 22, Frostbite's NVN renderer NRO).
+
+### Texture storage classes (`GetStorageClass`)
+
+- **Symptom:** out-of-memory error (`9`) inside the game's texture allocator, leaving `GXTexture+0x40` NULL and crashing at `main+0x18cb844` on boot (before the title screen) or at `main+0x2a23818` when loading the 3D world.
+- **Cause:** `nvnTextureBuilderGetStorageClass` and `nvnTextureGetStorageClass` both returned `0`. FromSoftware's NVN allocator (`main+0x2eec11c`) routes textures by storage class: `0x100` (`NVN_STORAGE_CLASS_BUFFER`) goes to its 2,176 MB main pool, the non-compressible 2D probe class (`256×256 RGBA8`) goes to its 512 MB fallback pool, and any other class allocates a dedicated `NVN_MEMORY_POOL_FLAGS_COMPRESSIBLE` pool. Returning `0` for every texture dumped all compressible render targets, depth buffers, and streamed textures into the 512 MB pool (exhausting it on boot); separating NVN2 non-compressible block-linear from `0x100` still left the 2,176 MB pool unused and exhausted the 512 MB pool on world load. On Tegra Ampere (NVN2), pitch-linear and non-compressible block-linear share the unified generic storage class (`0x100`), whereas Maxwell (NVN1) separates pitch-linear (`0x100`) from non-compressible block-linear (`0x1FE`); compressible textures take distinct format/sample classes on both.
+- **Fix:** `nvn_tex_storage_class` (`dm/gfx/nvn/nvn_tex.c`) returns `0x100` for buffer/linear textures and (when `dm_sdk_ounce()` is set for NVN2) non-compressible block-linear textures, `0x1FE` for NVN1 non-compressible block-linear textures, and distinct classes for `NVN_TEXTURE_FLAGS_COMPRESSIBLE` keyed by depth/stencil format or color bytes-per-block and sample count. Both `nvnTextureBuilderGetStorageClass` and `nvnTextureGetStorageClass` call it.
+- **Check:** `make -C dm/gfx/tests GAME=0400F5802371E000 t_tex_layout && ./dm/gfx/tests/t_tex_layout`.
+- **Found on:** [ELDEN RING Tarnished Edition](../../dm/games/0400F5802371E000/README.md#found-on-this-game) (1.0.1, SDK 19.3.9, NVN2).
 
 ### `Map` of a pool without CPU access returns NULL
 

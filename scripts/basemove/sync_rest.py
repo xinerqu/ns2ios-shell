@@ -31,7 +31,10 @@ def overlay(repo):
     keep = set()
     for line in open(os.path.join(repo, ".shell-overlay.txt"), encoding="utf-8"):
         s = line.rstrip("\n")
-        if s[:1] in ("+", "~"):
+        if s[:1] in ("+", "~", "!"):
+            # "!" too: those files exist upstream but this fork keeps its own copy (local test fixes,
+            # a test tree). Without this it copied upstream straight over dm/ios/tests and three
+            # dm/tools tests on 2026-12-07.
             keep.add(s[1:].split("#")[0].strip().rstrip("/"))
     return keep
 

@@ -1,7 +1,7 @@
 diff --git a/dm/host/loader.c b/dm/host/loader.c
 --- a/dm/host/loader.c
 +++ b/dm/host/loader.c
-@@ -1065,7 +1065,80 @@
+@@ -1067,7 +1067,80 @@
  static const struct mach_header_64 *g_game_image = DM_HOST_IMAGE;
  void dm_set_game_image_header(const void *mh) { g_game_image = mh ? mh : DM_HOST_IMAGE; }
  const struct mach_header_64 *dm_game_image_header(void) { return g_game_image; }

@@ -118,6 +118,10 @@
 # Upstream's own CI, issue templates and requirements: theirs to run, not ours. This fork's two workflows are "+" above.
 ! .github
 
+# Upstream's macOS SwiftUI front end (gui/): a build machine's tool, never part of the shell. The shell is built by
+# dm/ios/tools/shell_build.sh, which does not look at it, so this fork carries no copy and none is needed here.
+! gui
+
 # Upstream's iOS packaging tests. Kept for reference; this fork runs none of them, and upstream adds to them often.
 ! dm/ios/tests
 

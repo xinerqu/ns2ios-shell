@@ -1,7 +1,7 @@
 diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
 --- a/dm/host/hle_cheats.c
 +++ b/dm/host/hle_cheats.c
-@@ -58,6 +58,22 @@
+@@ -59,6 +59,22 @@
  #include <sys/mman.h>
  #include <sys/stat.h>
  #include <mach/mach.h>       // vm_read_overwrite / vm_write: guest pages the game maps and unmaps while a pass runs (guest_page_read / _write)
@@ -24,7 +24,7 @@ diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
  #if !TARGET_OS_IPHONE
  #include <mach/mach_vm.h>    // the alias mapping of main's pages (mach_vm_remap), below; the iPhone SDK has no mach_vm.h
  #include <mach/vm_prot.h>
-@@ -69,6 +85,7 @@
+@@ -71,6 +87,7 @@
  #include <strings.h>
  #include <stdarg.h>
  #include <stdatomic.h>
@@ -32,7 +32,7 @@ diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
  #include <ctype.h>
  
  // Limits of Atmosphère's own order (0x2000 dwords of program, 256 cheats per file): no shared cheat-site file and no
-@@ -110,6 +127,9 @@
+@@ -112,6 +129,9 @@
      uint8_t nd;                // meta never-decrease: the host keeps the highest value of (nd_region, nd_off), no program
      uint8_t ask;               // meta "ask": the panel may set the value held in the program words vw[]
      uint8_t weak;              // meta: scripts/cheat_anchor.py resolved one of its anchors weakly
@@ -42,7 +42,7 @@ diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
      uint8_t pair_off;          // the off (restore) half of an on / off pair
      int pair;                  // the other half of an on / off pair, -1 none
      int dup;                   // how many earlier entries carry the same name (its <build>.enabled key is "Name #dup+1")
-@@ -127,6 +147,10 @@
+@@ -129,6 +149,10 @@
  
  static cheat_t g_cheat[CHEAT_MAX]; static int g_ncheat;
  static char g_dir[1024];       // cheats folder (DM_CHEATS or <DM_ROOT>/cheats), "" when neither is set
@@ -53,7 +53,7 @@ diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
  static char g_path[2048];      // the loaded file (logged; "Reload cheats" re-reads exactly this path)
  static char g_build[17];       // the loaded file's build ID: main's build ID cut to 16 hex digits, upper case as the
                                 // cheat files name it (dmnt matches the file name case-insensitively on disk)
-@@ -134,7 +158,10 @@
+@@ -136,7 +160,10 @@
  static char g_others[OTHER_MAX][17]; static int g_nothers;   // builds on disk that are not this game's build
  static char g_other_ver[OTHER_MAX][24];                      // their display versions, from their meta files ("" unknown)
  static char g_version[24];     // this build's display version (the profile's build rows, else the meta file), "" unknown
@@ -64,8 +64,8 @@ diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
 +static char g_on[CHEATS_ON_MAX][NAME_MAX]; static int g_non;  // the names of DM_CHEATS_ON, turned on at load time
  static char g_skip_name[SKIP_MAX][NAME_MAX], g_skip_why[SKIP_MAX][160]; static int g_nskip;   // the compiler's left-outs
  static char g_src[SRC_MAX][256]; static int g_nsrc;          // *.cheats.toml sources in the folder
- static char g_report[4096];    // the load report (dm_cheats_report)
-@@ -170,10 +197,31 @@
+ static char g_report_buf[2][4096];   // double-buffered load report (dm_cheats_report): report_build writes the inactive slot under g_lock, then flips g_report_idx
+@@ -173,10 +200,31 @@
                                 // cheat reaches is bounds-checked against main's own span first, so the page-rounded
                                 // size needs no variable of its own
  
@@ -101,7 +101,7 @@ diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
  
  // The cheats list, the toggles and one VM pass at a time
  static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
-@@ -207,6 +255,7 @@
+@@ -210,6 +258,7 @@
      c->noted = 0;   // why now holds the kill reason, which note_settle must never erase as a stale failed-access note
      snprintf(c->why, sizeof c->why, " (off: %s)", msg);
      LOG("[RED] cheat \"%s\": %s, turning it off", c->name, msg);
@@ -109,7 +109,7 @@ diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
  }
  
  // A memory access of a cheat failed (what: "read" / "write", at the guest address the VM computed; why: the page's state).
-@@ -538,9 +587,16 @@
+@@ -541,9 +590,16 @@
          cheat_kill(c, "write at main+0x%llX is past the game's image (the host's key page and patch area)", (unsigned long long)off);
          return -1;
      }
@@ -127,7 +127,7 @@ diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
              return -1;
          }
          int k = dm_changed_hit(&g_changed_tbl, off, len);
-@@ -557,6 +613,10 @@
+@@ -560,6 +616,10 @@
      uint64_t off = addr - (uint64_t)(uintptr_t)g_main_mod->base; int code = off < main_rx_end();
      dm_guest_write_prepare((void *)(uintptr_t)addr, len);   // the write-protect dirty tracking must see this write coming
      memcpy(g_alias ? g_alias + (size_t)off : (uint8_t *)(uintptr_t)addr, src, len);
@@ -138,7 +138,7 @@ diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
      if (code) sys_icache_invalidate((void *)(uintptr_t)addr, len);   // the game's own fetches must see the new instructions
  }
  
-@@ -628,12 +688,60 @@
+@@ -631,12 +691,60 @@
                                   w.kind == WH_MAIN ? "main NSO" : w.kind == WH_HEAP ? "heap" : w.kind == WH_MODULE ? w.mod->name : "guest page");
      int bad = 0;
      switch (w.kind) {
@@ -200,10 +200,12 @@ diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
      }
      if (bad) cheat_fail(c, "write", addr, "page not mapped writable");
  }
-@@ -955,6 +1063,10 @@
+@@ -957,7 +1065,11 @@
+ static int pass_runs(const cheat_t *c, int half) {
      if (c->broken || c->dead || c->label) return 0;
      if ((half == 0) != (c->master != 0)) return 0;
-     if (half == 0 && g_safe) return 0;
+-    if (half == 0 && atomic_load(&g_safe)) return 0;
++    if (half == 0 && g_safe) return 0;
 +    // The launcher panel owns every switch, masters included: a {Name} entry it does not name does not run. Upstream's
 +    // masters are unconditional here, which on a phone -- with no menu to turn one off -- is the one thing that cannot be
 +    // worked around. (The parse-time on, the statistics and DM_CHEATS_ON honour this too; this gate is what actually runs.)
@@ -211,7 +213,7 @@ diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
      if (half && !c->on) return 0;
      return 1;
  }
-@@ -998,6 +1110,7 @@
+@@ -1001,6 +1113,7 @@
  
  // Per presented frame (hle_os.c dm_guest_frame_tick): apply the cheats and note the present, so the idle thread stands down
  // (brief: once per presented frame; the idle thread only when it is not presenting)
@@ -219,7 +221,7 @@ diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
  void dm_cheats_present(void) {
      atomic_store(&g_present_ns, now_ns());
      cheats_pass();
-@@ -1017,7 +1130,11 @@
+@@ -1020,7 +1133,11 @@
  
  // Started with the first file that has a cheat in it (load_all, at launch or on "Reload cheats"), never for a game without
  // one: a run without cheats keeps no thread waking 60 times a second. It runs from then on, standing down while the game
@@ -232,7 +234,7 @@ diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
  static int g_tick_started;
  static void tick_start(void) {
      if (g_tick_started) return;
-@@ -1051,6 +1168,69 @@
+@@ -1055,6 +1172,69 @@
      return q;
  }
  static void files_drain(void) { dispatch_sync(files_queue(), ^{}); }
@@ -300,18 +302,18 @@ diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
 +    if (n) LOG("cheats: %d entr%s switched off after the crash of the last run: turn them back on in the launcher when you want to try again", n, n == 1 ? "y was" : "ies were");
 +}
  
- // The safe-mode flag: <dir>/.cheats-running-<title> exists while some cheat runs (a plain cheat on, or the masters while
- // not in safe mode, with the master switch on); a clean exit removes it (dm_cheats_exit), a crash leaves it for the next
-@@ -1066,7 +1246,7 @@
+ // What <build>.enabled was when the host itself last wrote or read it (inode, size, modification time): an external
+ // front end may rewrite the file while the game runs (docs/frontends.md), and the watcher (watch_tick) tells that
+@@ -1099,7 +1279,7 @@
      for (int i = 0; i < g_ncheat && !any; i++) {
          const cheat_t *c = &g_cheat[i];
          if (c->label || c->broken) continue;
--        any = c->master ? !g_safe : c->on;
+-        any = c->master ? !atomic_load(&g_safe) : c->on;
 +        any = (c->master && !g_panel) ? !g_safe : c->on;
      }
      char p[1100]; flag_file(p, sizeof p, "running");
      int want = any && atomic_load(&g_master);
-@@ -1187,7 +1367,7 @@
+@@ -1248,7 +1428,7 @@
      }
      for (int k = 0; k < g_non; k++)
          for (int i = 0; i < g_ncheat; i++)
@@ -320,7 +322,7 @@ diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
  }
  
  // ---------- typed values the panel may set ("ask") ----------
-@@ -1411,7 +1591,10 @@
+@@ -1472,7 +1652,10 @@
              if (nl > 127) while (keep > 0 && ((unsigned char)p[1 + keep] & 0xC0) == 0x80) keep--;
              snprintf(cur->name, NAME_MAX, "%.*s", keep, p + 1);
              cur->master = end == '}';
@@ -332,7 +334,7 @@ diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
              char sec[NAME_MAX];
              int mark = section_marker(cur->name, sec, sizeof sec);
              if (mark == 1) snprintf(section, sizeof section, "%s", sec);
-@@ -1718,9 +1901,14 @@
+@@ -1781,9 +1964,14 @@
      int pick = -1, other = 0;   // pick = the matching candidate; other = when a non-matching one is used by DM_CHEATS_ANY_BUILD
      int nbuild = 0, lone = -1;  // the candidates named after a build ID, and the last of them: DM_CHEATS_ANY_BUILD takes the
                                  // single such file, never a readme.txt that collect_dir listed beside it
@@ -347,7 +349,7 @@ diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
          if (!hex) continue;
          nbuild++; lone = i;
          if (name_is_build(nm, g_build)) {
-@@ -1737,6 +1925,7 @@
+@@ -1800,6 +1988,7 @@
              g_nothers++;
          }
      }
@@ -355,7 +357,7 @@ diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
      if (pick < 0 && !(g_any && nbuild == 1)) {
          LOG("cheats: %s: no file for build %s", g_dir, g_build);
          if (g_nothers && atomic_load(&g_dbg)) {   // the menu's "another version" rows, this file's context
-@@ -1757,8 +1946,14 @@
+@@ -1820,8 +2009,14 @@
      if (g_main_mod && !g_alias) {
          alias_setup();
          if (g_alias) LOG("cheats: writable alias of main mapped");
@@ -372,7 +374,7 @@ diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
      }
      if (g_alias) changed_load();   // which text words a code write must leave alone (only where code can be written at all)
      parse_file(g_path);
-@@ -1799,8 +1994,19 @@
+@@ -1862,8 +2057,19 @@
  
  // Read the switches, find the game's file and load it (load_all starts the idle apply thread when it has cheats). Called after load_modules
  // (main.c host_preload): the build ID to pick the file by comes from the modules them
@@ -392,7 +394,7 @@ diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
      const char *e = getenv("DM_CHEATS_ANY_BUILD"); g_any = e && *e && atoi(e) != 0;
      e = getenv("DM_CHEATS");
      if (e && *e) snprintf(g_dir, sizeof g_dir, "%s", e);
-@@ -1813,10 +2019,11 @@
+@@ -1876,10 +2082,11 @@
          for (int k = 0; k < 16; k++) g_build[k] = (char)toupper((unsigned char)bid[k]);
          g_build[16] = 0;
      }
@@ -405,7 +407,7 @@ diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
              char *t = strchr(s, ',');
              if (t) *t = 0;
              if (*s) snprintf(g_on[g_non++], NAME_MAX, "%s", s);
-@@ -1829,8 +2036,46 @@
+@@ -1892,8 +2099,46 @@
          for (int i = 0; i < g_nmod; i++) if (!strcmp(g_mod[i].name, "main") && !g_mod[i].nro) { g_main_mod = &g_mod[i]; break; }
          folder_flags();
          if (g_main_mod) { pthread_mutex_lock(&g_lock); load_all(); pthread_mutex_unlock(&g_lock); }   // load_all maps the writable alias once a file is picked
@@ -453,4 +455,4 @@ diff --git a/dm/host/hle_cheats.c b/dm/host/hle_cheats.c
 +    fclose(f);
  }
  
- // A clean exit: no cheat runs any more, so the safe-mode flag goes (atexit, and dm_host_exit before its _exit)
+ static _Atomic(dispatch_source_t) g_watch;

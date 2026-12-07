@@ -32,7 +32,7 @@ diff --git a/dm/gfx/tools/dmsh_build.py b/dm/gfx/tools/dmsh_build.py
  
  def source_without_rule_bodies():   # this file's code form (dmsh_chain.code_form): no comments, docstrings or formatting, and the rule functions' bodies blanked
      return dmsh_chain.code_form(open(__file__, 'r').read(), {f.__name__ for f, _ in RULES})
-@@ -308,6 +316,7 @@
+@@ -342,6 +350,7 @@
          atomic_json(os.path.join(d, key + '_b.json'), recorded)
  
  VIN_STATS = collections.Counter()
@@ -40,7 +40,7 @@ diff --git a/dm/gfx/tools/dmsh_build.py b/dm/gfx/tools/dmsh_build.py
  PULL_STATS = collections.Counter()
  SIDE_STATS = collections.Counter()
  BF_STATS = collections.Counter()
-@@ -435,15 +444,29 @@
+@@ -469,15 +478,29 @@
          try:
              for t, d in targets: MTL.compile_split(t, u, [os.path.join(d, key + n + '.metallib') for n in names], lambda lib, groups=groups: dmsh_side.cut(lib, *groups))
          except (subprocess.CalledProcessError, ValueError) as e:
@@ -73,7 +73,7 @@ diff --git a/dm/gfx/tools/dmsh_build.py b/dm/gfx/tools/dmsh_build.py
      SIDE_STATS['not generated'] += not src
      drop('_bx', '_bf')
      for t, d in targets: MTL.compile(t, msl, os.path.join(d, key + '_b.metallib'))
-@@ -1056,6 +1079,12 @@
+@@ -1095,6 +1118,12 @@
  keys = [key for key in keys if key not in RT_KEYS]   # one universal RT library includes every discovered module, even on a partial build
  NJ = int(os.environ.get('J', '8'))
  PROCS = 0 if SOURCE_ONLY else int(os.environ.get('DMSH_PROCS', NJ))   # processes that finish shaders (fin_worker); 0: NJ threads of this one
@@ -86,7 +86,7 @@ diff --git a/dm/gfx/tools/dmsh_build.py b/dm/gfx/tools/dmsh_build.py
  BATCH = 4 * NJ   # shaders translated and finished together: the next batch is translated while this one is finished, and a shader's working files go when it is (fin).
  # Minecraft Dungeons II, 15,826 shaders: at most 3,279 files under the build folder with batches of 256 removed whole, 68,230 before batches (Octopath Traveler 0's stopped build)
  # A full build starts from no shader outputs, a partial one from none of the keys it builds, so what a run leaves is what it built: every output is restored from the cache anyway.
-@@ -1143,7 +1172,7 @@
+@@ -1187,7 +1216,7 @@
          sys.exit(f'[RED] {name} holds no record of shader {key}, which the shader map names: the package and the map come from different shader_split.py runs{old}; '
                   f'split the shaders again (the NSP script does when {dm_dir} is removed)')
      o, e = recs[key]
@@ -95,7 +95,7 @@ diff --git a/dm/gfx/tools/dmsh_build.py b/dm/gfx/tools/dmsh_build.py
  try: RT_PLAN = dmsh_rt_build.make_job(dmsh_rt_compile.package_record(key, rec_of(key)[1]) for key in sorted(RT_KEYS)) if RT_KEYS else None
  except ValueError as _e: sys.exit(f'[RED] RT library inputs: {_e}')
  for key in keys: digests[key] = shader_key(key, *rec_of(key))
-@@ -1188,7 +1217,12 @@
+@@ -1232,7 +1261,12 @@
      try:
          if key in cache_hits and restored(key, wb):
              refl = json.loads(output_of('mac', key + '_b.json'))
@@ -107,10 +107,10 @@ diff --git a/dm/gfx/tools/dmsh_build.py b/dm/gfx/tools/dmsh_build.py
 +            # which is LF, and never sees it. Normalise on the way in, for this reader and the two beside it.
 +            src = (output_of('mac', key + '_b.metal').decode() if refl['stage'] in ('ps', 'vs') else '').replace('\r\n', '\n')
              if refl['stage'] == 'vs':
-                 side, cut_targets = vs_libraries(key, os.path.join(out, key + '_b.metal'), src)
+                 side, cut_targets = vs_libraries(key, os.path.join(stage_dir('mac'), key + '_b.metal'), src)
                  refl.update(side)   # stored without the side-library reflection (publish_cache)
-@@ -1322,7 +1356,12 @@
-     libs = [os.path.join(out, name)] + ([os.path.join(IOSOUT, name)] if IOSOUT else [])
+@@ -1375,7 +1409,12 @@
+     libs = [os.path.join(stage_dir('mac'), name)] + ([os.path.join(stage_dir('ios'), name)] if IOSOUT else [])
      if gs is None or gj is None: MESH_STATS['no lean geometry kernel'] += 1; return   # not a lean passthrough (or not built in this build)
      if vs is None: MESH_STATS['missing a library'] += 1; return
 -    try: msl = dmsh_mesh.compose(vs.decode(), gs.decode(), json.loads(gj)['geometry']['capture_reads'])
@@ -121,9 +121,9 @@ diff --git a/dm/gfx/tools/dmsh_build.py b/dm/gfx/tools/dmsh_build.py
 +    try: msl = dmsh_mesh.compose(vs.decode().replace('\r\n', '\n'), gs.decode().replace('\r\n', '\n'),
 +                                json.loads(gj)['geometry']['capture_reads'])
      except ValueError as e: mesh_failed(pair, 'not composed', str(e)); return
-     msl = dmsh_rewrite.sparse_storage_inline(dmsh_rewrite.raw_noinline(msl, 'ms'), 'ms')   # final mesh code: undo noinline/plain static inherited from the vertex/geometry libraries (see raw_noinline, sparse_storage_inline)
+     msl = dmsh_rewrite.sparse_storage_inline(dmsh_rewrite.raw_cache_by_value(dmsh_rewrite.raw_noinline(msl, 'ms')), 'ms')   # final mesh code: undo noinline/plain static inherited from the vertex/geometry libraries (see raw_noinline, raw_cache_by_value, sparse_storage_inline)
      path = os.path.join(w, f'{vk}_{gk}_m3.metal'); open(path, 'w').write(msl)
-@@ -1355,6 +1394,10 @@
+@@ -1407,6 +1446,10 @@
  print(f'pulling libraries (<key>_bp, dmsh_pull.py): {PULL_STATS["generated"]} generated, {PULL_STATS["failed"]} failed to compile, {PULL_STATS["not generated"]} not generated, '
        f'{PULL_STATS["no stage input"]} vertex shaders without stage inputs (none needed); '
        f'{PULL_STATS["unit"]} vertex shaders\' libraries cut from one compile (dmsh_side.vs_unit), {PULL_STATS["unit failed"]} compiled each from its own source instead')

@@ -84,6 +84,7 @@ class Header(unittest.TestCase):
         self.assertLessEqual(a.C0_DISPATCH + 12, a.C0_CS_UBO)
         bases = sorted((a.C0_SSBO_VS, a.C0_SSBO_CS, a.C0_SSBO_GS, a.C0_SSBO_PS))
         for lo, hi in zip(bases, bases[1:]): self.assertLessEqual(lo + a.C0_ROW * a.C0_SSBO_SLOTS, hi, 'storage buffer tables overlap')
+        self.assertEqual(a.C0_SSBO_DS, a.C0_SSBO_CS, 'domain and compute stages share c0 offset 0x310 in separate pipelines')
         self.assertLessEqual(bases[-1] + a.C0_ROW * a.C0_SSBO_SLOTS, a.C0_POINT_SIZE)
         # The task and mesh tables sit where Mario Kart World's shaders read them, past the graphics stages' single words (issue #1186: at 0x610 / 0x710 every task and mesh draw read the dummy buffer)
         self.assertEqual((a.C0_SSBO_TS, a.C0_SSBO_MS), (0x670, 0x770))
@@ -98,7 +99,7 @@ class Build(unittest.TestCase):
         ns: dict[str, Any] = dict(vars(dmsh_reflect))
         self.assertEqual((ns['TEX_BASE'], ns['IMG_BASE'], ns['IMG_SLOTS'], ns['SEPTEX_BASE'], ns['SEPTEX_SLOT0'], ns['SAMP_BASE']),
                          (abi.C2_TEX, abi.C2_IMG, abi.C2_IMG_SLOTS, abi.C2_SEPTEX, abi.SEPTEX_SLOT0, abi.C2_SAMP))
-        self.assertEqual(ns['SSBO'], {'vs': abi.C0_SSBO_VS, 'cs': abi.C0_SSBO_CS, 'gs': abi.C0_SSBO_GS, 'ps': abi.C0_SSBO_PS, 'ts': abi.C0_SSBO_TS, 'ms': abi.C0_SSBO_MS})
+        self.assertEqual(ns['SSBO'], {'vs': abi.C0_SSBO_VS, 'ds': abi.C0_SSBO_DS, 'cs': abi.C0_SSBO_CS, 'gs': abi.C0_SSBO_GS, 'ps': abi.C0_SSBO_PS, 'ts': abi.C0_SSBO_TS, 'ms': abi.C0_SSBO_MS})
         self.assertEqual(ns['DRV_FILL'][2][-1], (abi.C2_SAMP, abi.C2_SAMP + abi.C2_ROW * abi.C2_SEP_SLOTS))
 
     def test_every_kind_is_written_by_the_build(self):
@@ -135,6 +136,9 @@ class Host(unittest.TestCase):
         assert m, 'Program.cs C2HandleWords line not found'
         self.assertEqual(int(m.group(1)), abi.C2_SEP_SLOTS)
         self.assertEqual(abi.C2_ROW, 8)
+        be = (REPO / 'dm/third_party/ryujinx/src/Ryujinx.Graphics.Shader/Translation/Optimizations/BindlessElimination.cs').read_text()
+        be_vals = {n: int(v, 0) for n, v in re.findall(r'private const int (Nvn(?:HandleStride|CombinedTexBase|SeparateTexBase|SeparateSamplerBase)) = (\w+);', be)}
+        self.assertEqual(be_vals, {'NvnHandleStride': abi.C2_ROW, 'NvnCombinedTexBase': abi.C2_TEX, 'NvnSeparateTexBase': abi.C2_SEPTEX, 'NvnSeparateSamplerBase': abi.C2_SAMP})
 
     def test_uniform_bounds_agree(self):   # the translator's tables (Ryujinx Constants.cs) are the banks and the slots the host fills (nvn_mtl.m NVN_RB_CBSIZE, TBIAS, SBLEN)
         src = (REPO / 'dm/third_party/ryujinx/src/Ryujinx.Graphics.Shader/Constants.cs').read_text()

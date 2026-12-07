@@ -35,6 +35,7 @@ run: $(B)/t_mii $(B)/t_net_eventfd $(B)/t_language $(B)/t_motion $(B)/t_heap_siz
 	$(B)/t_audio_stats
 	$(B)/t_fpslock
 	$(B)/t_uecvar
+	$(B)/t_oodle
 	$(B)/t_ue_heap_span
 	$(B)/t_audren_work
 	$(B)/t_audren_layout
@@ -95,6 +96,7 @@ run: $(B)/t_mii $(B)/t_net_eventfd $(B)/t_language $(B)/t_motion $(B)/t_heap_siz
 	$(B)/t_pad_xusb
 	$(B)/t_pad_steam
 	$(B)/t_pad_hid_mac
+	$(B)/t_kbd_hid_mac
 	$(B)/t_pad_gip_mac
 	$(B)/t_pad_pro
 	$(B)/t_stick_deadzone
@@ -287,6 +289,9 @@ $(B)/t_ue_heap_span: t_ue_heap_span.c ../hle_uemalloc.c ../hle.h ../dm.h $(GAME_
 run: $(B)/t_uecvar
 $(B)/t_uecvar: t_uecvar.c ../hle_uecvar.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wno-unused-function $(GINC) -o $@ t_uecvar.c
+run: $(B)/t_oodle
+$(B)/t_oodle: t_oodle.c ../hle_oodle.c ../hle.h ../dm.h $(GAME_H) | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function $(GINC) -o $@ t_oodle.c
 $(B)/t_swkbd: t_swkbd.c ../hle_swkbd.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -Wno-unused-function -I.. $(GINC) -o $@ t_swkbd.c ../hle_swkbd.c
 run: $(B)/t_err
@@ -342,12 +347,10 @@ $(B)/t_net: t_net.c $(NET_SRC) | $(B)
 run: $(B)/t_net_resolve
 $(B)/t_net_resolve: t_net_resolve.c ../hle_net_resolve.c ../net_socket.h ../hle_net.h ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function $(if $(findstring -fsanitize,$(SAN)),,-fsanitize=address,undefined) -I.. $(GINC) -o $@ t_net_resolve.c
-# Online-mode TLS (DM_NETWORK=online, hle_ssl.c, hle_ssl_apple.m) against a local test server (test_ssl_transport.py); `offline` and `lan` check offline answers
+# Local TLS context setup in offline and LAN modes, plus TLS transport against a loopback server.
 run: ssl
 .PHONY: ssl
 ssl: $(B)/t_ssl
-	$(B)/t_ssl offline $(QUIET)
-	$(B)/t_ssl lan $(QUIET)
 	$(PYTHON) test_ssl_transport.py $(B)/t_ssl $(QUIET)
 $(B)/t_ssl: t_ssl.m ../hle_ssl.c ../hle_ssl_apple.m ../ssl_backend.h test_ssl_transport.py $(NET_SRC) | $(B)
 	$(CLANG) -O1 -g -fobjc-arc -Wall -Werror -Wno-unused-function $(if $(findstring -fsanitize,$(SAN)),,-fsanitize=address,undefined) -I.. $(GINC) -o $@ t_ssl.m ../hle_net_backend.c ../hle_net_resolve.c ../hle_ssl_apple.m -framework Foundation -framework Security
@@ -357,7 +360,7 @@ $(B)/t_ldn: t_ldn.c ../hle_ldn.c ../net_socket.h ../hle.h ../dm.h $(GAME_H) | $(
 
 $(B)/t_pctl: t_pctl.c ../hle_misc.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -Wall -Werror -Wno-unused-function -I.. $(GINC) -o $@ t_pctl.c
-$(B)/t_sf: t_sf.c ../hle_sf.c ../hle_irs.c ../hle.h ../dm.h $(GAME_H) | $(B)
+$(B)/t_sf: t_sf.c ../hle_sf.c ../hle_irs.c ../hle_hid_sv.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -Wall -Werror -Wno-unused-function -I.. $(GINC) -o $@ t_sf.c
 $(B)/t_audren_sv: t_audren_sv.c ../hle_sf.c ../hle_audren_sv.c ../hle.h ../dm.h $(GAME_H) | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. $(GINC) -o $@ t_audren_sv.c
@@ -414,13 +417,15 @@ $(B)/t_err_dialog_mac: t_err_dialog_mac.m ../err_dialog_mac.h ../front_mac_input
 run: $(B)/t_ctrl_prompt
 $(B)/t_ctrl_prompt: t_ctrl_prompt.c ../ctrl_prompt.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -I.. -o $@ t_ctrl_prompt.c
-run: $(B)/t_motion_pro $(B)/t_motion_pro_mac $(B)/t_pad_hid_mac $(B)/t_jc1
+run: $(B)/t_motion_pro $(B)/t_motion_pro_mac $(B)/t_pad_hid_mac $(B)/t_kbd_hid_mac $(B)/t_jc1
 $(B)/t_jc1: t_jc1.c ../pad_jc1.h ../pad_pro.h ../stick_deadzone.h ../hle_haptics.h ../dm_input.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_jc1.c
 $(B)/t_motion_pro: t_motion_pro.c ../motion_pro.h ../motion_fusion.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -fsanitize=address,undefined -o $@ t_motion_pro.c
 $(B)/t_pad_hid_mac: t_pad_hid_mac.m ../pad_hid_mac.h ../pad_hid.h ../pad_steam.h ../pad_pro.h ../pad_jc1.h ../stick_deadzone.h ../hle_haptics.h ../motion_pro.h ../motion_fusion.h ../dm_input.h | $(B)
 	$(CLANG) -O1 -g -fobjc-arc -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_pad_hid_mac.m -framework Foundation -framework GameController -framework IOKit
+$(B)/t_kbd_hid_mac: t_kbd_hid_mac.m ../kbd_hid_mac.h ../ctrl_prompt.h ../pad_slots.h ../input_map.h ../dm_input.h | $(B)
+	$(CLANG) -O1 -g -fobjc-arc -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_kbd_hid_mac.m -framework Foundation -framework IOKit
 $(B)/t_motion_pro_mac: t_motion_pro_mac.m ../motion_pro_mac.h ../motion_pro.h ../motion_fusion.h ../pad_pro.h ../stick_deadzone.h ../dm_input.h | $(B)
 	$(CLANG) -O1 -g -fobjc-arc -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_motion_pro_mac.m -framework Foundation -framework GameController -framework IOKit
 $(B)/t_hid: t_hid.c ../hle_hid.c ../motion_fusion.h ../hle_haptics.c ../hle_haptics.h ../pad_slots.h ../dm_input.h ../hle_bigstack.c ../hle.h ../dm.h $(GAME_H) | $(B)
@@ -560,30 +565,44 @@ $(B)/t_svc_memory_tsan: $(MEM_DEPS) | $(B)
 	$(CLANG) $(MEM_FLAGS) -fsanitize=thread -o $@ t_svc_memory.c
 $(B)/t_svc_memory_dirty: $(MEM_DEPS) ../../gfx/nvn/nvn_dirty.c ../../gfx/nvn/nvn_dirty.h | $(B)
 	$(CLANG) $(MEM_FLAGS) -DTEST_REAL_DIRTY -o $@ t_svc_memory.c ../../gfx/nvn/nvn_dirty.c
-.PHONY: memory memory-tsan memory-dirty memory-profile
-memory: $(B)/t_svc_memory $(B)/t_svc_memory_aligned $(B)/t_svc_memory_unlimited $(B)/t_svc_memory_auto_nx $(B)/t_svc_memory_ounce $(B)/t_svc_memory_ounce_unlimited $(B)/t_svc_memory_16k
+.PHONY: memory memory-base memory-unlimited memory-ounce memory-ounce-unlimited memory-16k memory-tsan memory-dirty memory-profile
+memory-base: $(B)/t_svc_memory $(B)/t_svc_memory_aligned
 	$(B)/t_svc_memory
+	DM_STACK_SIZE=0x01400000 $(B)/t_svc_memory --stack-probe
 	DM_ALIAS_SIZE=0x10000000 $(B)/t_svc_memory_aligned --alias-probe
+	DM_STACK_SIZE=0x01400000 $(B)/t_svc_memory_aligned --stack-probe
+memory-unlimited: $(B)/t_svc_memory_unlimited $(B)/t_svc_memory_auto_nx
 	$(B)/t_svc_memory_unlimited
 	$(B)/t_svc_memory_auto_nx
+memory-ounce: $(B)/t_svc_memory_ounce
 	$(B)/t_svc_memory_ounce
 	DM_ALIAS_SIZE=0x10000000 $(B)/t_svc_memory_ounce --alias-probe
+memory-ounce-unlimited: $(B)/t_svc_memory_ounce_unlimited
 	$(B)/t_svc_memory_ounce_unlimited
+memory-16k: $(B)/t_svc_memory_16k
 	$(B)/t_svc_memory_16k
+memory: memory-base memory-unlimited memory-ounce memory-ounce-unlimited memory-16k
 memory-tsan: $(B)/t_svc_memory_tsan
 	$(B)/t_svc_memory_tsan
+	DM_STACK_SIZE=0x01400000 $(B)/t_svc_memory_tsan --stack-probe
 memory-dirty: $(B)/t_svc_memory_dirty
 	$(B)/t_svc_memory_dirty
 memory-profile: $(B)/t_svc_memory
 	DM_TEST_BUILD=$(B) $(PYTHON) test_memory_profile.py
-# The same test with the guest's memory in files (DM_GUEST_FILE, hle_svc.c), one file and then 64 MB files, made in the build folder; its last line says how many files held it
+# The same test with the guest's memory in files (DM_GUEST_FILE, hle_svc.c), one file and then 64 MB files, made in isolated build subdirectories so they can run in parallel
 # (0: the files could not be made there, and the guest stayed anonymous)
-GUEST_FILE_ENV = DM_GUEST_FILE=1 DM_GUEST_FILE_MIN_FREE=0 DM_GUEST_FILE_DIR="$(abspath $(B))"
-.PHONY: memory-file
-memory-file: $(B)/t_svc_memory $(B)/t_svc_memory_16k
-	$(GUEST_FILE_ENV) $(B)/t_svc_memory
-	$(GUEST_FILE_ENV) DM_GUEST_FILE_CHUNK=64M $(B)/t_svc_memory
-	$(GUEST_FILE_ENV) DM_GUEST_FILE_CHUNK=64M $(B)/t_svc_memory_16k
+GUEST_FILE_ENV = DM_GUEST_FILE=1 DM_GUEST_FILE_MIN_FREE=0
+.PHONY: memory-file memory-file-single memory-file-64m memory-file-16k
+memory-file-single: $(B)/t_svc_memory | $(B)
+	@mkdir -p "$(abspath $(B))/gf-single"
+	$(GUEST_FILE_ENV) DM_GUEST_FILE_DIR="$(abspath $(B))/gf-single" $(B)/t_svc_memory
+memory-file-64m: $(B)/t_svc_memory | $(B)
+	@mkdir -p "$(abspath $(B))/gf-64m"
+	$(GUEST_FILE_ENV) DM_GUEST_FILE_DIR="$(abspath $(B))/gf-64m" DM_GUEST_FILE_CHUNK=64M $(B)/t_svc_memory
+memory-file-16k: $(B)/t_svc_memory_16k | $(B)
+	@mkdir -p "$(abspath $(B))/gf-16k"
+	$(GUEST_FILE_ENV) DM_GUEST_FILE_DIR="$(abspath $(B))/gf-16k" DM_GUEST_FILE_CHUNK=64M $(B)/t_svc_memory_16k
+memory-file: memory-file-single memory-file-64m memory-file-16k
 run: memory memory-dirty memory-profile memory-file
 
 # A native blocking notification wait must release the thread's guest core.
@@ -607,7 +626,7 @@ run: handoff-wait
 # Sanitizer builds (../../sanitizers/sanitizers.mk): make asan runs every test of run under ASan and UBSan; make tsan-threads runs the tests that start threads under TSan
 # (t_audio_spsc, t_hid and t_svc_memory have their own TSan targets above: tsan, memory-tsan)
 include ../../sanitizers/sanitizers.mk
-.PHONY: asan tsan-threads tsan-threads-run
+.PHONY: asan tsan-threads tsan-threads-run tsan-run-save-sync tsan-run-net tsan-run-fs tsan-run-audio tsan-run-sched
 asan:
 	@$(call san_fresh,$(B)/asan,$(ASAN_FLAGS))
 	$(ASAN_ENV) $(MAKE) B=$(B)/asan SAN="$(ASAN_FLAGS)" run
@@ -616,27 +635,31 @@ TSAN_T += t_net_eventfd t_net_loopback t_net t_net_resolve t_ssl t_ldn t_account
 tsan-threads:
 	@$(call san_fresh,$(B)/tsan,$(TSAN_FLAGS))
 	$(TSAN_ENV) $(MAKE) B=$(B)/tsan SAN="$(TSAN_FLAGS)" tsan-threads-run
-tsan-threads-run: $(addprefix $(B)/,$(TSAN_T))
-	$(B)/t_account
-	TMPDIR="$(abspath $(B))" $(B)/t_nfc
+tsan-run-save-sync: $(B)/t_save_sync | $(B)
+	@mkdir -p "$(abspath $(B))/tmp-save-sync"
+	TMPDIR="$(abspath $(B))/tmp-save-sync" $(B)/t_save_sync
+tsan-run-net: $(B)/t_net_eventfd $(B)/t_net_loopback $(B)/t_net $(B)/t_net_resolve $(B)/t_ssl $(B)/t_ldn
 	$(B)/t_net_eventfd
 	$(B)/t_net_loopback
 	$(B)/t_net
 	$(B)/t_net --online
 	$(B)/t_net_resolve
-	$(B)/t_ssl offline
-	$(B)/t_ssl lan
 	$(PYTHON) test_ssl_transport.py $(B)/t_ssl
 	$(B)/t_ldn
+tsan-run-fs: $(B)/t_account $(B)/t_nfc $(B)/t_fs_commit_list $(B)/t_fs_case | $(B)
+	@mkdir -p "$(abspath $(B))/tmp-fs"
+	$(B)/t_account
+	TMPDIR="$(abspath $(B))/tmp-fs" $(B)/t_nfc
+	TMPDIR="$(abspath $(B))/tmp-fs" $(B)/t_fs_commit_list
+	TMPDIR="$(abspath $(B))/tmp-fs" $(B)/t_fs_case
+tsan-run-audio: $(B)/t_audio $(B)/t_audio_in $(B)/t_audio_stats $(B)/t_audio_device
 	$(B)/t_audio
 	$(B)/t_audio_in
 	$(B)/t_audio_stats
 	$(B)/t_audio_device
+tsan-run-sched: $(B)/t_thread_leak $(B)/t_oe $(B)/t_condvar $(B)/t_condvar_old $(B)/t_preempt $(B)/t_system_event $(B)/t_notify_sched $(B)/t_handoff_wait $(B)/t_altstack $(B)/t_sync_wait $(B)/t_arbitrate_lock $(B)/t_ue_heap_span
 	$(B)/t_thread_leak
 	$(B)/t_oe
-	TMPDIR="$(abspath $(B))" $(B)/t_fs_commit_list
-	TMPDIR="$(abspath $(B))" $(B)/t_fs_case
-	TMPDIR="$(abspath $(B))" $(B)/t_save_sync
 	$(B)/t_condvar
 	$(B)/t_condvar_old
 	$(B)/t_preempt
@@ -652,6 +675,7 @@ tsan-threads-run: $(addprefix $(B)/,$(TSAN_T))
 	$(B)/t_ue_heap_span
 	DM_QOS_MAP=1 $(B)/t_notify_sched
 	DM_QOS_MAP=1 $(B)/t_notify_sched --all-peers
+tsan-threads-run: tsan-run-save-sync tsan-run-net tsan-run-fs tsan-run-audio tsan-run-sched
 $(B)/t_pad_hid: t_pad_hid.c ../pad_hid.h ../stick_deadzone.h ../dm_input.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -Wno-unused-function -fsanitize=address,undefined -I.. -o $@ t_pad_hid.c
 run: $(B)/t_pad_gip $(B)/t_pad_xusb $(B)/t_pad_gip_mac

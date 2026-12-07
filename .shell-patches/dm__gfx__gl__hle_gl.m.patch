@@ -1,7 +1,7 @@
 diff --git a/dm/gfx/gl/hle_gl.m b/dm/gfx/gl/hle_gl.m
 --- a/dm/gfx/gl/hle_gl.m
 +++ b/dm/gfx/gl/hle_gl.m
-@@ -215,6 +215,7 @@
+@@ -216,6 +216,7 @@
  static id<MTLTexture> g_tex0, g_cube0, g_tex3d0, g_arr0, g_uint0, g_tbuf0;   // opaque black for incomplete textures
  static id<MTLSamplerState> g_samp0;
  static id<MTLLibrary> g_lib, g_util;             // the game's shaders; the layer's own (clears)
@@ -9,7 +9,7 @@ diff --git a/dm/gfx/gl/hle_gl.m b/dm/gfx/gl/hle_gl.m
  static const char *g_capture_dir, *g_capture_compiler;
  static uint64_t g_serial = 1;                    // serial of the command buffer being recorded (g_cb); committed ones have lower serials
  static _Atomic uint64_t g_done;                  // highest serial whose command buffer has completed
-@@ -342,10 +343,57 @@
+@@ -367,10 +368,57 @@
      }
      fclose(f);
      qsort(g_sh, g_nsh, sizeof *g_sh, sh_cmp);
@@ -68,12 +68,12 @@ diff --git a/dm/gfx/gl/hle_gl.m b/dm/gfx/gl/hle_gl.m
  
  
  static void dev_init_once(void) {
-@@ -4082,12 +4130,19 @@
-     int frag = s->type == GL_FRAGMENT_SHADER;
+@@ -4118,12 +4166,19 @@
      s->si = sh_find(s->key, frag);
      @autoreleasepool {
--        s->fn = s->si && g_lib ? sh_function(g_lib, s->si) : nil;
-+        s->fn = s->si ? (g_lib ? sh_function(g_lib, s->si) : sh_src_fn(s->key, frag)) : nil;
+         s->no_depth = nil;
+-        s->fn = s->si && g_lib ? sh_function(g_lib, s->si, &s->no_depth) : nil;
++        s->fn = s->si ? (g_lib ? sh_function(g_lib, s->si, &s->no_depth) : sh_src_fn(s->key, frag)) : nil;
          if (g_capture_dir) sh_capture(s);
      }
      s->compiled = s->fn != nil;

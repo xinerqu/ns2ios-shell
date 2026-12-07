@@ -5,8 +5,8 @@ diff --git a/dm/tools/shader_cache.py b/dm/tools/shader_cache.py
  # It only saves work: a damaged file costs the work it held and is made anew, and a full drive is one [RED] line. An entry is written and read whole, so its file is never seen half written.
  # Names, as in the folder this replaces: metallib/<target>/<digest>[_x].metallib (dmsh_mtlcache.py), shader/<digest>/<mac|ios>/<output>, index/<key>.json, variant/<digest>/<file> (dmsh_build.py).
  # Not part of the translation chain: it decides no output (dmsh_chain.py), like dmsh_mtlcache.py.
--import contextlib, fcntl, hashlib, json, multiprocessing, os, re, shutil, sqlite3, tarfile, threading, time
-+import contextlib, hashlib, json, multiprocessing, os, re, shutil, sqlite3, tarfile, threading, time
+-import contextlib, fcntl, hashlib, json, multiprocessing, os, re, shutil, sqlite3, sys, tarfile, threading, time
++import contextlib, hashlib, json, multiprocessing, os, re, shutil, sqlite3, sys, tarfile, threading, time
 +try: import fcntl   # not on Windows: the packing machine runs one build per folder, so the advisory locks below
 +except ImportError:  # only ever take a lock another process of the same machine already holds
 +    class _NoFcntl:
@@ -16,8 +16,8 @@ diff --git a/dm/tools/shader_cache.py b/dm/tools/shader_cache.py
 +    fcntl = _NoFcntl()
  from pathlib import Path
  
- try: from compression import zstd
-@@ -27,6 +34,18 @@
+ _TOOLS = str(Path(__file__).resolve().parent)
+@@ -32,6 +39,18 @@
  SHADER_ENTRY = re.compile(r'shader/([0-9a-f]{64})/')
  WAIT = 600   # seconds another process's write may hold this one up
  _DAMAGED = ('malformed', 'not a database', 'disk image')
@@ -33,10 +33,10 @@ diff --git a/dm/tools/shader_cache.py b/dm/tools/shader_cache.py
 +            try: os.unlink(dst)
 +            except OSError: pass
 +            time.sleep(0.05)
+ NETWORK_FS = ('smbfs', 'nfs', 'afpfs', 'webdav')   # network file systems where SQLite WAL (-shm mmap + POSIX locks) and synchronous=OFF risk corruption
  DBMOVED = 1032   # SQLITE_READONLY_DBMOVED, an error's sqlite_errorcode (Python 3.11+)
  READ_ONLY = None   # set only by --run: the harness supplies this module to older SQLite-based builders too
- GENERATION = re.compile(r'cas-([0-9a-f]{12})\.db')   # a chain's file in a cache folder
-@@ -172,7 +191,7 @@
+@@ -178,7 +197,7 @@
          tmp = f'{path}.tmp-{os.getpid()}-{threading.get_ident()}'
          try:
              with open(tmp, 'wb') as f: f.write(data)
