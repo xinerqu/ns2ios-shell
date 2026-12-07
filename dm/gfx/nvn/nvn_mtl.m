@@ -4093,7 +4093,13 @@ static void sub_fill_buffer(uint64_t dst, uint64_t n, uint32_t value, void *db, 
 void mtl_sub_fill(uint64_t dst, uint64_t n, uint32_t value) {
     if (!n) return;
     void *db; uint64_t dof;
-    if (!mtl_addr(dst, n, &db, &dof)) MDIE("buffer fill address is in no memory pool dst=%#llx n=%#llx", (unsigned long long)dst, (unsigned long long)n);
+    // The same rule sub_fill_buffer applies to its own lookup: a window the residency valve refused is dropped (the pattern is
+    // in guest memory already, sub_fill_buffer's rc_write), while an address that is in no pool and was not refused is a fault.
+    if (!mtl_addr(dst, n, &db, &dof)) {
+        if (!t_valve_refused) MDIE("buffer fill address is in no memory pool dst=%#llx n=%#llx", (unsigned long long)dst, (unsigned long long)n);
+        { static int once; if (!once++) MLOG("[RED] buffer fill dropped at %#llx (%llu bytes): the residency valve refused the window", (unsigned long long)dst, (unsigned long long)n); }
+        return;
+    }
     sub_fill_buffer(dst, n, value, db, dof);
 }
 

@@ -50,6 +50,25 @@ int nvn_refl_from_json(NSDictionary *j, nvn_refl *o, char *err, int errlen) {
             r->aid = (uint16_t)aid; r->reg = reg < 0 ? 0 : (uint16_t)reg; r->raw_id = [b[@"raw_id"] boolValue];
             NSString *nm = b[@"msl_name"], *ty = b[@"msl_type"];
             NSString *el; int n = arr_len(ty, &el);
+            // A handle the translator traced to no slot still arrives as an array named _cb0_40000000 (handle type 4, Ryujinx's fallback). The kinds
+            // TEX_C2D / SAMP_C2D above replace this for the bindings BindlessElimination.IsC2SlotHandle proves read only c2 slots 0..31, so this branch
+            // takes everything else of that shape and nothing else: Final Fantasy Resonance's vertex shaders keep 187 of them in c[0], and letting them
+            // fall through to KIND_TEX with no slot failed every one of those shaders' reflections (v0.0.0057: "B binding vp_tb_cb0_40000000 has no
+            // resolved slot number"), which then read a fill target outside every pool and aborted the game.
+            if (![k isEqualToString:@DMSH_KIND_TEX_C2D] && ![k isEqualToString:@DMSH_KIND_SAMP_C2D] &&
+                [nm isKindOfClass:[NSString class]] && [nm hasSuffix:@"_cb0_40000000"] && [ty isKindOfClass:[NSString class]] && [ty hasPrefix:@"array<"] && [ty hasSuffix:@">"]) {
+                if (n < 1 || n > 32) FAIL("B binding %s: array of %d", nm.UTF8String, n);
+                if ([el hasPrefix:@"sampler"]) r->kind = NVN_RB_SAMPD;
+                else if ([el hasPrefix:@"texture_buffer"]) { r->kind = NVN_RB_TEXD; r->dtt = (uint8_t)MTLTextureTypeTextureBuffer; uint8_t tt; dummy_kind(el, &tt, &r->dpf); }
+                else if ([el hasPrefix:@"texture"] || [el hasPrefix:@"depth"]) { r->kind = NVN_RB_TEXD; dummy_kind(el, &r->dtt, &r->dpf); }
+                else FAIL("B binding %s: dynamic handle array of %s", nm.UTF8String, el.UTF8String);
+                r->f1d = [b[@"fetch1d"] boolValue];
+                id dx = b[@"tbx"];   // an array of buffer textures: its first element's entry in the offset table, the rest following it (dmsh_reflect.py buffer_image_bias)
+                if (dx) { int x = [dx intValue], rows = r->f1d && r->dtt == MTLTextureType2D;
+                    if (x < 0 || x + n * (rows ? 2 : 1) > DMSH_TBIAS_SLOTS || (!rows && r->dtt != (uint8_t)MTLTextureTypeTextureBuffer)) FAIL("B binding %s: offset table entries %d + %d of an array that is not of buffer textures or rows", nm.UTF8String, x, n);
+                    r->tbx = (uint16_t)(x + 1); }
+                r->n = (uint8_t)n; o->dyn = 1; o->nb++; continue;
+            }
             if ([k isEqualToString:@DMSH_KIND_CBUF]) { int fx = [b[@"fixed"] intValue]; if (fx < 0 || fx > 65536 || fx % 4) FAIL("B binding %s: %d bytes read at fixed offsets", nm.UTF8String, fx);
                 r->kind = NVN_RB_CBUF; r->fixw = (uint16_t)(fx / 4); }
             else if ([k isEqualToString:@DMSH_KIND_SAMP]) r->kind = NVN_RB_SAMP;
