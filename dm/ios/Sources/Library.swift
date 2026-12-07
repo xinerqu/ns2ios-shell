@@ -513,7 +513,7 @@ private struct LibraryView: View {
             }
             .task {
                 dataStore.onChanged = { model.refresh() }
-                dataStore.countQuickly()      // 顶栏那个「数据 N」：库页一出现就要有数，不能等打开数据页
+                dataStore.countQuickly()      // 底部那个「数据」胶囊（有孤立数据时变橙）：库页一出现就要有数，不能等打开数据页
             }
         }
         .preferredColorScheme(.dark)
@@ -528,21 +528,8 @@ private struct LibraryView: View {
                 .font(.caption2.weight(.semibold)).tracking(2)
                 .foregroundStyle(ink.opacity(0.8))
             Spacer(minLength: 0)
-            // 数据页的入口：几份游戏数据、其中几份是孤立数据（App 里已经没有这个游戏）。
-            // 有孤立数据时变成橙色 —— 这些目录今天是完全看不见的，删掉它们只有这一个入口（坤哥 2026-12-07）。
-            Button { dataStore.countQuickly(); dataOpen = true } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "externaldrive").font(.system(size: 12, weight: .semibold))
-                    Text(LibText.t("数据 \(dataStore.counts.data)",
-                                   "Data \(dataStore.counts.data)")).font(.footnote.weight(.semibold)).monospacedDigit()
-                }
-                .foregroundStyle(orphans > 0 ? Color.orange : ink.opacity(0.9))
-                .frame(height: 28)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(LibText.t("游戏数据", "Game data"))
             Text(LibText.t("\(model.games.count) 款游戏", "\(model.games.count) games"))
-                .font(.footnote.weight(.semibold)).foregroundStyle(ink)
+                .font(.subheadline.weight(.semibold)).foregroundStyle(ink)
             Button { model.refresh() } label: {
                 Image(systemName: "arrow.clockwise").font(.system(size: 13, weight: .semibold))
                     .frame(width: 28, height: 28)
@@ -651,10 +638,40 @@ private struct LibraryView: View {
         .animation(.easeInOut(duration: 0.25), value: current?.tid)
     }
 
-    // MARK: 三个按钮（最底部）
+    // MARK: 四个按钮（最底部）
 
     private var playButton: some View {
-        HStack(spacing: 10) { playAction; settingsLink; cheatsLink }
+        HStack(spacing: 10) { playAction; settingsLink; cheatsLink; dataLink }
+    }
+
+    /// 数据页的入口，和「设置 / 金手指」同一套胶囊：这台设备上"能点的东西"就是胶囊，
+    /// 玩家不必再学第二种长相（坤哥 2026-12-07：顶栏那行小字既小、又看不出能点）。
+    /// 有孤立数据（App 里已经没有这个游戏，数据还占着地方）时变橙并挂一个点——那些目录今天就只有这一个入口。
+    private var dataLink: some View {
+        Button { dataStore.countQuickly(); dataOpen = true } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "externaldrive")
+                Text(LibText.t("数据", "DATA")).font(.system(size: 15, weight: .semibold))
+                    .lineLimit(1).minimumScaleFactor(0.85)
+            }
+            .frame(width: 96, height: 44)
+            .background(chipFill, in: Capsule())
+            .foregroundStyle(orphans > 0 ? Color.orange : ink.opacity(0.92))
+            .overlay(alignment: .topTrailing) {
+                if orphans > 0 {
+                    Circle().fill(Color.orange)
+                        .frame(width: 8, height: 8)
+                        .overlay(Circle().strokeBorder(ink.opacity(0.9), lineWidth: 1.5))
+                        .offset(x: 7, y: -4)
+                }
+            }
+        }
+        .buttonStyle(PressScaleStyle())
+        // 空库时「设置 / 金手指」是灰的，这个入口得是活的：设备上只剩孤立数据的那台机器，只能从这里进去
+        .accessibilityLabel(orphans > 0
+                            ? LibText.t("游戏数据管理，\(orphans) 份没有对应的游戏",
+                                        "Game data, \(orphans) folder(s) with no game")
+                            : LibText.t("游戏数据管理", "Game data"))
     }
 
     private var cheatsLink: some View {
