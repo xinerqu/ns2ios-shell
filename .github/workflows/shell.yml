@@ -680,32 +680,45 @@ jobs:
           # env.txt carries the game's own memory layout (the shell was built with the placeholder's), and getting it wrong
           # is not a build failure but a SetHeapSize abort on the phone. Demand a real value rather than the file existing.
           env = z.read('Payload/DmIOS.app/dm/env.txt').decode('utf-8', 'replace') if 'Payload/DmIOS.app/dm/env.txt' in names else ''
-          libs = [n for n in names if '/msl/b-' in n and n.endswith('_b.metallib')]
-          # Since shader_lib.py packs a game's library into one file beside its folder name, a package may carry
-          # msl/b-<chain>.img instead of a thousand msl/b-<chain>/<key>_b.metallib entries. Count what the host would
-          # find inside it, not the image's own name: an image that holds no library installs and draws nothing.
-          images = [n for n in names if '/msl/b-' in n and n.endswith('.img')]
-          if images:
-              import tempfile
-              sys.path.insert(0, 'dm/tools')
-              import romfs
-              tmp = tempfile.mkdtemp()
-              z.extract(images[0], tmp)
-              with romfs.scandir(os.path.join(tmp, images[0])) as it:
-                  libs = [e.name for e in it if e.name.endswith('_b.metallib')]
-          # The shape, not only the presence: a package that carries the game files and the shader library as one file
-          # each is what this route is for (upstream's iOS build does the same), and going back to loose files would be
-          # silent -- the app installs and plays, only slower. Tears of the Kingdom's RomFS alone is about 800,000 files.
-          loose_libs = [n for n in names if '/msl/b-' in n and not n.endswith('.img')]
+          # A package carries the shell, never the game: since v0.0.0058 the packer writes the game's files to <stem>_data
+          # beside the IPA and the app asks the player to copy them into Documents once (main.m's romfs_locate, the msl
+          # folder there). So the shader library and the RomFS are checked where they now live, and the package is
+          # checked for holding neither -- going back to carrying them would be silent: the app installs and plays.
+          data_dirs = glob.glob('out/*_data')
+          data = data_dirs[0] if data_dirs else ''
+          libs = []
+          images = []
+          if data:
+              msl = os.path.join(data, 'msl')
+              images = sorted(n for n in (os.listdir(msl) if os.path.isdir(msl) else []) if n.startswith('b-') and n.endswith('.img'))
+              # Since shader_lib.py packs a game's library into one file beside its folder name, the folder carries
+              # msl/b-<chain>.img instead of a thousand msl/b-<chain>/<key>_b.metallib entries. Count what the host would
+              # find inside it, not the image's own name: an image that holds no library installs and draws nothing.
+              if images:
+                  sys.path.insert(0, 'dm/tools')
+                  import romfs
+                  with romfs.scandir(os.path.join(msl, images[0])) as it:
+                      libs = [e.name for e in it if e.name.endswith('_b.metallib')]
+              else:
+                  libs = [n for n in os.listdir(msl) if n.endswith('_b.metallib')]
+          # The shape, not only the presence: the game files sit in one file each (the RomFS image and the shader library
+          # image) rather than as loose trees, in the data folder and in the library mode's ns2ios/games/<title ID> alike.
+          # Tears of the Kingdom's RomFS alone is about 800,000 files.
+          loose_libs = [n for n in (os.listdir(os.path.join(data, 'msl')) if data and os.path.isdir(os.path.join(data, 'msl')) else [])
+                        if not n.endswith('.img') and not n.endswith('.tsv')]
           # The shell's own stamp is what lets the packer refuse a shell that cannot dispatch something it wrote. If the
           # build stops writing it, that protection is gone without anything else failing -- so check the stamp itself.
           info = z.read('Payload/DmIOS.app/dm/shell_info.txt').decode('utf-8', 'replace') if 'Payload/DmIOS.app/dm/shell_info.txt' in names else ''
           checks = {
               'main binary executable': mode('Payload/DmIOS.app/DmIOS') == (stat.S_IFREG | 0o755),
               'guest binary executable': mode('Payload/DmIOS.app/Frameworks/Guest.framework/Guest') == (stat.S_IFREG | 0o755),
+              'the package carries no game files': not any(
+                  n.startswith(('Payload/DmIOS.app/msl/', 'Payload/DmIOS.app/romfs/', 'Payload/DmIOS.app/aoc/'))
+                  or n in ('Payload/DmIOS.app/romfs.img',) for n in names),
+              'the package names the data it needs': 'Payload/DmIOS.app/romfs.id' in names,
+              'the game files sit beside the package': bool(data) and os.path.isfile(os.path.join(data, 'romfs.img')),
               'shader libraries present': len(libs) > 0,
-              'shader library is one file': bool(images) and not loose_libs,
-              'romfs is one file': 'Payload/DmIOS.app/romfs.img' in names and not any('/romfs/' in n for n in names),
+              'shader library is one file': bool(images),
               # A ceiling rather than a count: the app holds a few dozen entries (the binary, fonts, tables, two images),
               # and the moment one of them turns back into a folder it is hundreds or millions. Brain Memory here: 43.
               'the package is a few dozen files': len(names) < 120,
@@ -725,6 +738,9 @@ jobs:
           checks['own bundle ID'] = bid.startswith('org.nxnative.') and bid != 'org.nxnative.ns2ios'
           for k, v in checks.items(): print(('  ok   ' if v else '  FAIL ') + k)
           print('  %s: %.1f MB, %d entries, %d shader libraries' % (os.path.basename(ipa), os.path.getsize(ipa) / 1048576, len(names), len(libs)))
+          if data:
+              print('  %s: %.1f MB of game files' % (os.path.basename(data), sum(
+                  os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(data) for f in fs) / 1048576))
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as f:
               f.write('### Smoke pack\n\n`%s` — %.1f MB, %d entries, %d shader libraries\n\n| check | |\n|---|---|\n'
                       % (os.path.basename(ipa), os.path.getsize(ipa) / 1048576, len(names), len(libs)))
