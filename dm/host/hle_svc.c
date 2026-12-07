@@ -37,7 +37,10 @@ static uint64_t env_u64(const char *k, uint64_t dflt) {
     const char *v = getenv(k);
     return v && *v ? strtoull(v, NULL, 0) : dflt;
 }
-static uint64_t app_pool(void) { if (!g_app_pool) g_app_pool = env_u64("DM_APP_POOL", APP_POOL); return g_app_pool; }
+// The default comes from the profile constant itself, not through APP_POOL: that macro is app_pool(), and the guest-file
+// decision below (#if TARGET_OS_IPHONE) reads APP_POOL from inside this file's own code, where a self-reference would
+// never terminate. Upstream reads DM_GAME_APP_POOL directly there; through the profile constant is the same number.
+static uint64_t app_pool(void) { if (!g_app_pool) g_app_pool = env_u64("DM_APP_POOL", DM_GAME_APP_POOL); return g_app_pool; }
 static uint64_t mem_used(void) { if (!g_mem_used) g_mem_used = env_u64("DM_MEM_USED", DM_GAME_MEM_USED); return g_mem_used; }
 // The NPDM's system resource size: the shell is compiled from the placeholder profile, and a build that declares one
 // where the profile says none gets a wrong answer to GetInfo and mis-sizes its heap (Absolum 1.0.4 declares 16 MB)
