@@ -272,3 +272,8 @@ packer_sync: an overlay line that starts with "!" keeps this fork's copy too	同
 aes, uepak: the last two things that made an Unreal title Mac-only	aes 与 uepak：最后两处让 Unreal 游戏只能在 Mac 上打包的地方。一个是归档名的分隔符（Windows 上会变成反斜杠），一个是解码器中途退出时 Windows 抛的 OSError——以前会顶一整片红色 traceback，现在只说清是哪一步。
 aes: the same block cipher through CNG on Windows, so an encrypted Unreal pak index opens here	aes：Windows 上走系统自带的 CNG（bcrypt）做同一套 AES，于是索引被加密的 Unreal pak 在这里也能打开（歧路旅人 0 的 pak 索引就是加密的）。
 uepak: an Unreal title's Oodle shaders are decoded here, so RESONANCE and OCTOPATH 0 pack on Windows	Unreal：pak 里的 Oodle 压缩着色器现在就地解掉，用的是和 RomFS 那条路同一个工具（游戏自己链接进去的 OodleLZ_Decompress，由 gamedec.exe 执行）。至此最终幻想：共鸣与歧路旅人 0 在 Windows 上也能打包了，不再需要 Mac。
+Move the patch base to ba97cd07: 160 commits, the macOS front end stays out	移到上游 ba97cd07：跟上 160 个提交（新的渲染修正、更省内存的模块加载、金手指改动即时生效），Mac 上的图形前端保持在壳外。
+library: the data page gets a chip beside Settings and Cheats, not a small word in the corner	游戏数据入口从角落的小字改成「设置」「金手指」旁边的第四个按钮，一眼就知道能点。
+ios: a game-data page, so the folders a packed-out game leaves behind can be seen and deleted	新增「游戏数据」页：手机上有哪些游戏数据、各占多大、哪些已经没有对应的游戏，可以一份份删，也可以一键删掉全部没有对应游戏的。
+packer: a game library page, a status strip that moves, and a resizable window	打包器新增「游戏库」页：把会打进安装包的游戏列成封面墙，并显示每个游戏占多大；窗口可以拉大，底部有状态条和进度条。
+packer: a game library page, and a window that resizes	打包器新增「游戏库」页，窗口可以拉大。
