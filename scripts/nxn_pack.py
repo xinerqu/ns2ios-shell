@@ -2663,7 +2663,11 @@ def shader_library(msl_dir, app, into='msl'):
     base.mkdir(parents=True, exist_ok=True)
     n = len(list(msl_dir.glob('*_b.metallib')))
     if not n:
-        shutil.copytree(msl_dir, base / msl_dir.name)
+        # A packed folder, not an image: copy it as it stands. Replaced first, because a rerun finds the copy the
+        # previous run left in a data folder that lives on (copytree refuses an existing destination: WinError 183).
+        dst = base / msl_dir.name
+        shutil.rmtree(dst, ignore_errors=True)
+        shutil.copytree(msl_dir, dst)
         return 0
     dst = base / (msl_dir.name + '.img')
     want = shader_lib.app_files(msl_dir)
