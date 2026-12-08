@@ -92,6 +92,7 @@
 ~ dm/ios/Sources/LauncherSettings.swift # saved choices under a per-game key when the app holds several games
 ~ dm/ios/Sources/front_ios.m     # reads the cheats switches again when Play is pressed: the host loads at launch, before the screen
 ~ dm/ios/Sources/DmGamepad.m    # profile pad_layout overridable at run time (DM_PAD_LAYOUT), for the first launch only
+~ dm/ios/Sources/DmHostingController.swift # the launcher tells UIKit no scroll view here takes the tap-near-the-bar gesture: on the game page that band sat on the User row
 ~ dm/ios/Sources/LauncherRow.swift # Surface follows SwiftUI's colorScheme (a page hands one down) and a row's name never breaks mid-word
 ~ dm/ios/Sources/LauncherUsers.swift # the user row reads DM_USER when it is drawn (not once when the view is made) and its menu is a capsule with a chevron, so it opens after a play and on a tap; the row speaks the phone's language
 ~ dm/ios/Sources/PrewarmUpload.swift # the two prewarm rows take their title ID from the page or the single DmGame framework, since a shell package has no Info.plist DMTitleID, and look for the library in Documents
