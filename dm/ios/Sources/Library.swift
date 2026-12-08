@@ -1032,6 +1032,7 @@ private struct GameDetail: View {
     /// 「高级设置」就地展开（不 push，见 rightContent 里的说明）。
     @State private var showAdvanced = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dismiss) private var dismiss
 
     private var busy: Bool { model.starting != nil }
 
@@ -1072,7 +1073,7 @@ private struct GameDetail: View {
             }
         }
         .padding(.horizontal, 28)
-        .padding(.top, 8)
+        .padding(.top, 52)
         .padding(.bottom, 20)
         // 这一页整页都是字，背景图让位给可读性：图照旧在，但压一层黑/白（跟着背景明暗走）。
         // 亮底压白是必须的：亮底上的黑字不用压，但压一层白能把照片的花纹抹平，字才稳。
@@ -1090,10 +1091,24 @@ private struct GameDetail: View {
         .task(id: artKey) {
             lightArt = Backdrop.isLight(Backdrop.artFor(game))
         }
-        .navigationBarTitleDisplayMode(.inline)
         // 这一页不显示游戏名（页脚左边已经有大标题）——顶部那条导航栏的半透明底在照片上会露出一块
-        // 「很高的框体」，很难看（坤哥 2026-11-08 点名）。背景去掉，只留返回箭头。
-        .toolbarBackground(.hidden, for: .navigationBar)
+        // 「很高的框体」，很难看（坤哥 2026-11-08 点名）。
+        // 整条栏都去掉（坤哥 2026-12-08）：栏底虽然藏了，栏本身还占着顶部那一带，右栏首行点不到。
+        // 和 CheatsPage 一样（上面那处 2026-11-10 的注释是同一个症状的第一次结案）：返回改成浮在左上角的按钮。
+        .toolbar(.hidden, for: .navigationBar)
+        .overlay(alignment: .topLeading) {
+            Button { dismiss() } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(lightArt ? .black : .white)
+                    .frame(width: 40, height: 40)
+                    .background((lightArt ? Color.white : Color.black).opacity(0.35), in: Circle())
+            }
+            .buttonStyle(PressScaleStyle())
+            .padding(.leading, 22)
+            .padding(.top, 6)
+            .accessibilityLabel(LibText.t("返回", "Back"))
+        }
         // 云存档的文件夹选择器：和单文件页同一件事（GameSettings.swift 的 CloudSavesState），
         // 用 UIDocumentPicker 直接在上一层弹，不套 SwiftUI sheet（理由见单文件页那处的注释）。
         .fileImporter(isPresented: $cloud.picking, allowedContentTypes: [.folder]) { result in
