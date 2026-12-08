@@ -277,3 +277,17 @@ library: the data page gets a chip beside Settings and Cheats, not a small word 
 ios: a game-data page, so the folders a packed-out game leaves behind can be seen and deleted	新增「游戏数据」页：手机上有哪些游戏数据、各占多大、哪些已经没有对应的游戏，可以一份份删，也可以一键删掉全部没有对应游戏的。
 packer: a game library page, a status strip that moves, and a resizable window	打包器新增「游戏库」页：把会打进安装包的游戏列成封面墙，并显示每个游戏占多大；窗口可以拉大，底部有状态条和进度条。
 packer: a game library page, and a window that resizes	打包器新增「游戏库」页，窗口可以拉大。
+ios/settings: the user row answers a thumb, and the env list reads the files	玩家那一行点得动了（iPhone 上从菜单改成按钮加选择框，选谁就覆盖 env.txt 直到重启），换游戏后改的是这款游戏的玩家，env 文件清单自己读文件了，只列这一款，并标出没生效的行
+ios/settings: the user row works after a play, and the "!" is a thumb's target	玩过一次之后玩家那一行不再锁死，「!」的点击范围按手指放大
+ios/settings: one card, one toggle, and a page that says which half it is	设置行统一成白卡黑字、勾选框只有一处、高级设置点同一行展开收起、撤销图标不再被挤成一列
+ios/settings: a game's page shows the same rows in both front ends, and the shader switch works	库里的游戏页和单游戏包的设置页现在一样全（玩家、云存档、可用内存、高级设置），「首次启动编译全部着色器」真的会生效
+packer: the closing log names the app's folder too, and stops describing the contents	打包器收尾提示只说该把整个文件夹拷到 App 自己的文件夹里，不再写死 Documents 也不再念目录内容
+ios: the lines a player reads before the game speak the phone's language, and the copy step names the app's folder	进游戏前的提示和弹窗跟着手机语言（中文机中文、英文机英文），拷数据那一步不再写死 Documents
+packer: a second run replaces the copied shader library, not refuses it	同一款游戏打第二次不再报「文件夹已存在」
+ios: a data folder copied into Documents in one go is found	把打包机给的整个数据文件夹一次拷进 App 的文件夹就能玩，不用再把 romfs.img 和 msl 分开拷
+The GL shader table says which ABI it is, and the copy steps are two	OpenGL 游戏的着色器表补上 ABI 标记，小丑牌不再点 Play 就退
+ci: the smoke check reads the data folder, since a package no longer carries the game	（内部）冒烟检查改成看数据文件夹，因为包里不再带游戏文件
+packer: the one-game window says the package holds the shell, not the game	打包器的完成提示说明单游戏包只装壳、游戏文件要另外拷
+pack: no package carries the game's files, and a source shader entry compiles	安装包里不再带游戏文件（数据和安装包彻底分开），没装 Metal 开发工具打的包着色器也能编译，不再黑屏（issue #18）
+nvn: the refl patch the last commit left behind (check_tree found no patch for the ~ entry)	（内部）补上漏提交的补丁文件
+nvn: a handle traced to no slot keeps its fallback, so RESONANCE reflects again	最终幻想共鸣不再在启动几秒后闪退（上游删掉的那段兜底拿回来了）
