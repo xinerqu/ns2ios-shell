@@ -1107,6 +1107,11 @@ private struct GameDetail: View {
             // 预热的两行按 title ID 找清单，一页一款游戏时可以从 bundle 猜；库里有十二款，只能由这一页告诉它们
             // 这是哪一款（PrewarmUpload.swift PageTitleID）。
             PageTitleID.apply(game.tid)
+            // 玩家行改的是这款游戏的账号登记表；库页在任何游戏启动前就显示了，而 main.m 的库分支那时还没设 DM_SAVE，
+            // 于是这一行读到的是「默认只有一个玩家」、新增玩家也没地方写。这里先把它指向游戏将要用的那个文件夹。
+            if let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+                AccountUsers.prepare(saveDir: docs.appendingPathComponent("ns2ios/saves/\(game.tid)"))
+            }
             guard settings == nil else { return }
             let url = game.dmDir.appendingPathComponent("launcher.json")
             // 没有 launcher.json 的游戏（少数）也要有这一行，所以给一份空表当底

@@ -32,6 +32,8 @@ private func dm_account_save_dir(_ out: UnsafeMutablePointer<CChar>?, _ cap: Int
 private func dm_user_written_here() -> Int32
 @_silgen_name("dm_forget_user_env")
 private func dm_forget_user_env()
+@_silgen_name("dm_remember_user_env")
+private func dm_remember_user_env()
 #endif
 
 enum AccountUsers {
@@ -50,6 +52,18 @@ enum AccountUsers {
     static func fixedEnvValue() -> String? {
         guard let raw = getenv("DM_USER"), raw[0] != 0 else { return nil }
         return String(cString: raw)
+    }
+
+    /// The user row edits a registry file, and main.m's library branch sets DM_SAVE only when a game starts -- before
+    /// that the row read the default single user and "Add User…" had nowhere to write. The page knows the folder the
+    /// game will use (Documents/ns2ios/saves/<tid>), so it points DM_SAVE there first.
+    /// Overwrite, not "only if unset": the page is per game, so opening B's page after A's must move the registry to
+    /// B (with overwrite=0 the second page silently edited the first game's users). Only the library page calls this,
+    /// and it is never drawn once a game has started, so it cannot undo what shell_game_dm_for set for a running game.
+    static func prepare(saveDir: URL) {
+        try? FileManager.default.createDirectory(at: saveDir, withIntermediateDirectories: true)
+        setenv("DM_SAVE", saveDir.path, 1)
+        _ = dm_account_users_reload()
     }
 
     static func list() -> (users: [Entry], corrupt: Bool) {
@@ -148,6 +162,10 @@ struct AccountUserRow: View {
     @State private var users: [AccountUsers.Entry] = []
     @State private var corrupt = false
     @State private var selectedSlot = 0
+    #if !os(macOS)
+    @State private var showingPicker = false   // the phone's user dialog (no Menu: a Menu cannot say why it is dead)
+    @State private var pendingPanel = 0        // 1 = Add User, 2 = Rename, to open once the dialog has gone
+    #endif
     /// Read when the body is drawn, not once when the view is made: DM_USER is set by the game's start, so a value
     /// captured at init made the row stay "set in env.txt" — and its menu disabled — after one play.
     /// The value the front end wrote for the last Play does not count, only one an env file or the launch set:
@@ -191,15 +209,7 @@ struct AccountUserRow: View {
                                         "Chooses who plays when the game starts. Each user keeps separate account save data and cloud sync; games that show an in-game user picker see all users together.")
                     )
                 }
-                if fixedEnv != nil {
-                    #if os(macOS)
-                    Text(RowText.t("由启动参数或环境变量文件指定（第 \(selectedSlot + 1) 号玩家）",
-                                   "Set at launch or by an env file (User \(selectedSlot + 1))")).font(.footnote).foregroundStyle(.secondary)
-                    #else
-                    Text(RowText.t("由 env.txt 指定（第 \(selectedSlot + 1) 号玩家）",
-                                   "Set in env.txt (User \(selectedSlot + 1))")).font(.footnote).foregroundStyle(.secondary)
-                    #endif
-                } else if corrupt {
+                if corrupt {
                     Text(RowText.t("玩家列表读不出来；先用第 1 号玩家。",
                                    "User list could not be read; using User 1.")).font(.footnote).foregroundStyle(.secondary)
                 } else if selectedSlot > 0 || users.count > 1 {
@@ -213,56 +223,11 @@ struct AccountUserRow: View {
                 #endif
             }
             Spacer(minLength: 8)
-            Menu {
-                ForEach(users) { u in
-                    Button {
-                        AccountUsers.select(u.slot)
-                        selectedSlot = u.slot
-                        #if !os(macOS)
-                        // The last Play wrote that user's number into DM_USER; drop it so the next Play applies this one
-                        // (front_ios.m, dm_forget_user_env). Without it the choice was stored but never used.
-                        dm_forget_user_env()
-                        #endif
-                        reload()
-                    } label: {
-                        if u.slot == selectedSlot {
-                            Label(AccountUsers.displayLabel(u, among: users), systemImage: "checkmark")
-                        } else {
-                            Text(AccountUsers.displayLabel(u, among: users))
-                        }
-                    }
-                }
-                if !corrupt {
-                    Divider()
-                    if users.count < AccountUsers.maxUsers {
-                        Button(RowText.t("新增玩家…", "Add User…"), action: beginAdd)
-                    }
-                    Button(RowText.t("改名…", "Rename…"), action: beginRename)
-                }
-                #if os(macOS)
-                if let dir = AccountUsers.saveDir(slot: selectedSlot) {
-                    Divider()
-                    Button(RowText.t("在访达里显示存档", "Show Save in Finder")) { showSaveInFinder(dir) }
-                }
-                #endif
-            } label: {
-                // A menu that reads as one: the name, a chevron, and enough padding to hit with a thumb. Before, the label
-                // was the bare name in `.fixedSize()`, and a tap between the glyph and the text did nothing
-                // (坤哥 2026-12-08: "User … how you click it and nothing happens").
-                HStack(spacing: 4) {
-                    Text(activeLabel).lineLimit(1)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                }
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(.quaternary.opacity(0.55), in: Capsule())
-                .contentShape(.rect)
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .disabled(fixedEnv != nil || checking || corrupt)
+            // No `.disabled` here, deliberately. 坤哥 2026-12-08, twice: the row's control was disabled whenever
+            // DM_USER looked fixed -- an env.txt line, or the number the last Play wrote -- and a Menu that is disabled
+            // does not even dim its label, so the capsule simply did not answer. `fixedEnv` now only decides the note:
+            // a pick overrides the env line for this run (see `pick`), and the list is read with `checking`.
+            picker
         }
         .onAppear(perform: reload)
         #if os(macOS)
@@ -284,6 +249,118 @@ struct AccountUserRow: View {
             Text(renamePromptText())
         }
         #endif
+    }
+
+    /// The label both the Mac menu and the phone's button wear: the name, a chevron, and a capsule a thumb can hit.
+    private var pickerLabel: some View {
+        HStack(spacing: 4) {
+            Text(activeLabel).lineLimit(1)
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(.quaternary.opacity(0.55), in: Capsule())
+        .contentShape(.rect)
+    }
+
+    /// iOS: a plain button and a confirmation dialog instead of a Menu. 坤哥 2026-12-08 tapped the Menu's capsule and
+    /// nothing happened: the row was `.disabled` whenever DM_USER looked fixed -- an env.txt line, or the value the last
+    /// Play wrote -- and a Menu cannot say why. A button is never dead (only while the list is loading), and a pick now
+    /// overrides an env.txt line for this run instead of being refused, which is what "点它可以更改" asks for.
+    private var picker: some View {
+        #if os(macOS)
+        Menu { menuItems } label: { pickerLabel }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .disabled(checking)
+        #else
+        Button { showingPicker = true } label: { pickerLabel }
+            .buttonStyle(.plain)
+            .disabled(checking)
+            .confirmationDialog(RowText.t("由谁玩", "Play as"), isPresented: $showingPicker, titleVisibility: .visible) {
+                ForEach(users) { u in
+                    Button {
+                        pick(u.slot)
+                    } label: {
+                        if u.slot == selectedSlot {
+                            Label(AccountUsers.displayLabel(u, among: users), systemImage: "checkmark")
+                        } else {
+                            Text(AccountUsers.displayLabel(u, among: users))
+                        }
+                    }
+                }
+                if !corrupt {
+                    Button(RowText.t("新增玩家…", "Add User…")) { pendingPanel = 1 }
+                    Button(RowText.t("改名…", "Rename…")) { pendingPanel = 2 }
+                }
+            } message: {
+                Text(pickerNote)
+            }
+            .onChange(of: showingPicker) { _, open in
+                // A sheet asked for while the dialog is still going away is dropped, so ask after it has gone.
+                guard !open, pendingPanel != 0 else { return }
+                let panel = pendingPanel
+                pendingPanel = 0
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    if panel == 1 { beginAdd() } else { beginRename() }
+                }
+            }
+        #endif
+    }
+
+    #if os(macOS)
+    @ViewBuilder private var menuItems: some View {
+        ForEach(users) { u in
+            Button {
+                pick(u.slot)
+            } label: {
+                if u.slot == selectedSlot {
+                    Label(AccountUsers.displayLabel(u, among: users), systemImage: "checkmark")
+                } else {
+                    Text(AccountUsers.displayLabel(u, among: users))
+                }
+            }
+        }
+        if !corrupt {
+            Divider()
+            if users.count < AccountUsers.maxUsers {
+                Button(RowText.t("新增玩家…", "Add User…"), action: beginAdd)
+            }
+            Button(RowText.t("改名…", "Rename…"), action: beginRename)
+        }
+        if let dir = AccountUsers.saveDir(slot: selectedSlot) {
+            Divider()
+            Button(RowText.t("在访达里显示存档", "Show Save in Finder")) { showSaveInFinder(dir) }
+        }
+    }
+    #endif
+
+    /// The note under the picker, which is now shown for a fixed DM_USER too: it says a pick still works.
+    private var pickerNote: String {
+        if checking { return RowText.t("正在读取玩家列表…", "Reading the user list…") }
+        if corrupt {
+            return RowText.t("玩家列表读不出来，先用第 1 号玩家。", "The user list could not be read; using User 1.")
+        }
+        if fixedEnv != nil {
+            return RowText.t("env.txt 指定了第 \(selectedSlot + 1) 号玩家；在这里选会覆盖它，直到这个 App 重新启动。",
+                             "An env.txt line names User \(selectedSlot + 1); a pick here overrides it until the app restarts.")
+        }
+        return RowText.t("选这一局由谁玩；每个玩家有自己的账号存档和云同步。",
+                         "Choose who plays; each user keeps separate account data and cloud sync.")
+    }
+
+    private func pick(_ slot: Int) {
+        AccountUsers.select(slot)
+        selectedSlot = slot
+        #if !os(macOS)
+        // Overwrite, an env.txt line included: the pick is what the next Play reads, and the row must say so (without
+        // this the row kept showing "set in env.txt" and looked dead -- 坤哥 2026-12-08, the second round).
+        setenv("DM_USER", "\(slot + 1)", 1)
+        dm_remember_user_env()
+        #endif
+        reload()
     }
 
     private func reload() {

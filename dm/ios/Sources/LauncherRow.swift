@@ -958,10 +958,20 @@ struct PrewarmUploadRow: View {
 enum EnvFiles {
     struct File { let path: String; let lines: [(key: String, value: String)] }
 
+    /// The name of every variable the env files in play set, whether or not it took effect (DM_ENV_FILE_KEYS and
+    /// DM_ENV_LAUNCH_KEYS are what actually did).
+    static var activeKeys: Set<String> {
+        let file = getenv("DM_ENV_FILE_KEYS").map { String(cString: $0) } ?? ""
+        let launch = getenv("DM_ENV_LAUNCH_KEYS").map { String(cString: $0) } ?? ""
+        return Set((file + " " + launch).split(separator: " ").map(String.init))
+    }
+
+    /// The env files this build reads, each with its variables. Until 2026-12-08 this returned nothing unless
+    /// DM_ENV_FILE_KEYS was non-empty, and that variable only holds the names an env file *set* at boot: a player with
+    /// no Documents/env.txt got no list at all, on every library game, although the game's own dm/env.txt was right
+    /// there (坤哥 2026-12-08: "env 文件清单也还是没有显示"). The files are read now, and the row says which lines are
+    /// in effect (activeKeys).
     static var read: [File] {
-        let keysRaw = getenv("DM_ENV_FILE_KEYS").map { String(cString: $0) } ?? ""
-        let keys = Set(keysRaw.split(separator: " ").map(String.init))
-        guard !keys.isEmpty else { return [] }
         var paths: [String] = []
         #if os(macOS)
         if let id = Bundle.main.object(forInfoDictionaryKey: "DMTitleID") as? String, !id.isEmpty {
@@ -975,11 +985,14 @@ enum EnvFiles {
         if let res = Bundle.main.resourcePath { paths.append(res + "/dm/env.txt") }
         #if !os(macOS)
         // A library package keeps each game's env file inside its own framework, not in the app's Resources (the one-game
-        // package does put it in Resources/dm/env.txt, which the line above reads). Without this the list was empty on
-        // every library game even though the file was there and its variables were in effect (坤哥 2026-12-08).
+        // package does put it in Resources/dm/env.txt, which the line above reads). Only the game this page is about is
+        // listed: twelve frameworks would otherwise print twelve files, eleven of them for games not on screen. The page
+        // names its game through PageTitleID before this body is drawn (Library.swift GameDetail's .task).
         if let fws = Bundle.main.privateFrameworksURL {
             let found = (try? FileManager.default.contentsOfDirectory(atPath: fws.path)) ?? []
+            let mine = PageTitleID.current.map { "DmGame\($0).framework" }
             for name in found.sorted() where name.hasPrefix("DmGame") && name.hasSuffix(".framework") {
+                if let mine = mine, name != mine { continue }
                 let p = fws.appendingPathComponent(name).appendingPathComponent("dm/env.txt").path
                 if FileManager.default.fileExists(atPath: p) { paths.append(p) }
             }
@@ -992,7 +1005,7 @@ enum EnvFiles {
                 let line = raw.trimmingCharacters(in: .whitespaces)
                 guard !line.hasPrefix("#"), let eq = line.firstIndex(of: "="), eq != line.startIndex else { return nil }
                 let key = line[..<eq].trimmingCharacters(in: .whitespaces)
-                guard keys.contains(key), taken.insert(key).inserted else { return nil }
+                guard !key.isEmpty, taken.insert(key).inserted else { return nil }
                 let live = key.withCString { getenv($0).map { String(cString: $0) } }
                 return (key, live ?? String(line[line.index(after: eq)...]))
             }
@@ -1006,7 +1019,9 @@ enum EnvFiles {
         return path.hasPrefix(NSHomeDirectory() + "/") ? "~" + path.dropFirst(NSHomeDirectory().count) : path
         #else
         if let res = Bundle.main.resourcePath, path.hasPrefix(res + "/") { return "Packed into the app (dm/env.txt)" }
-        return "Documents/env.txt"
+        if let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first,
+           path.hasPrefix(docs.path + "/") { return String(path.dropFirst(docs.path.count + 1)) }
+        return path
         #endif
     }
 }
@@ -1043,6 +1058,9 @@ struct AdvancedSettingsContent: View {
                                 Text(line.key).font(.system(.body, design: .monospaced)).lineLimit(1).layoutPriority(1)
                                 if let name = m.settings.first(where: { $0.env == line.key })?.label { Text(name).foregroundStyle(.secondary).lineLimit(1) }
                                 Spacer(minLength: 12)
+                                if !EnvFiles.activeKeys.contains(line.key) {
+                                    Text(RowText.t("未生效", "not in use")).font(.caption2).foregroundStyle(.secondary)
+                                }
                                 Text(line.value).font(.system(.body, design: .monospaced)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                                     #if os(macOS)
                                     .help(line.value)

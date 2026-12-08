@@ -198,11 +198,18 @@ int dm_user_written_here(void) { return g_user_from_saved; }
 
 // The row picked another user: drop the value written for the last Play, so the next one applies the new choice
 // (startGame below re-applies it from account.user, and effectiveSlot reads the preference again).
+
+
 void dm_forget_user_env(void) {
     if (!g_user_from_saved) return;
     unsetenv("DM_USER");
     g_user_from_saved = 0;
 }
+
+// The row picked a user while an env.txt line named another one: the pick wrote DM_USER itself (overwrite), and this
+// marks it as ours -- the row then reads back "Player N of M" instead of "set in env.txt", and the next Play uses it
+// (startGame leaves a DM_USER that is already set alone). 坤哥 2026-12-08.
+void dm_remember_user_env(void) { g_user_from_saved = 1; }
 
 - (void)startGame {
     if (self.game) return;
