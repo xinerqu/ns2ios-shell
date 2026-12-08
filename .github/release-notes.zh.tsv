@@ -293,3 +293,4 @@ nvn: the refl patch the last commit left behind (check_tree found no patch for t
 nvn: a handle traced to no slot keeps its fallback, so RESONANCE reflects again	最终幻想共鸣不再在启动几秒后闪退（上游删掉的那段兜底拿回来了）
 ios/library: the game page loses the bar that ate its first row	游戏页右上那一列的第一行点得动了（顶部的导航栏不再挡着它，返回按钮改成一枚跟着背景明暗变化的小圆钮）
 ios/launcher: a tap can no longer be read as "scroll to the top"	页面顶部那一条不再把点击当成「滚回顶部」：点「玩家」那一行不会再没反应或者把页面弹回开头
+Move the patch base to 2ee675e7: 62 commits, the packer's NUP reader kept level	移到上游 2ee675e7：跟上 62 个提交，新能玩的游戏七款（鬼泣 5、霍格沃茨之遗、丝之歌 Switch 2 版、国津神、宝可梦传说 Z-A Switch 2 版、生化危机 7 黄金版、上古卷轴 5 天际 周年纪念版）。同时修好一个从 v0.0.0050 起就在的渲染错：alpha 测试的入口一直取不到，所有带镂空/透明的贴图（树叶、栅栏、头发）都画成实心方块；另外打包器读 NUP 包的那段脚本之前落后上游两个提交，已跟上。
