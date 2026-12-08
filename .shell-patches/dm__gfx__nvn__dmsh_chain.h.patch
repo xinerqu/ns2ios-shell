@@ -4,5 +4,5 @@ diff --git a/dm/gfx/nvn/dmsh_chain.h b/dm/gfx/nvn/dmsh_chain.h
 @@ -1,3 +1,3 @@
  // Generated file (dm/gfx/tools/dmsh_chain.py --header): the B shader library translation chain version this source tree expects (default options), one for every game;
  // the host loads only <library dir>/b-<V>/. Run dmsh_chain.py --header after changing the chain's tools and commit this file with the change
--#define DMSH_CHAIN "14a172aebdec"
-+#define DMSH_CHAIN "e7ce4c721f5b"
+-#define DMSH_CHAIN "d593a9e54a01"
++#define DMSH_CHAIN "793a120c3dc8"

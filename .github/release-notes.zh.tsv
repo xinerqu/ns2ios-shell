@@ -291,3 +291,5 @@ packer: the one-game window says the package holds the shell, not the game	打�
 pack: no package carries the game's files, and a source shader entry compiles	安装包里不再带游戏文件（数据和安装包彻底分开），没装 Metal 开发工具打的包着色器也能编译，不再黑屏（issue #18）
 nvn: the refl patch the last commit left behind (check_tree found no patch for the ~ entry)	（内部）补上漏提交的补丁文件
 nvn: a handle traced to no slot keeps its fallback, so RESONANCE reflects again	最终幻想共鸣不再在启动几秒后闪退（上游删掉的那段兜底拿回来了）
+ios/library: the game page loses the bar that ate its first row	游戏页右上那一列的第一行点得动了（顶部的导航栏不再挡着它，返回按钮改成一枚跟着背景明暗变化的小圆钮）
+ios/launcher: a tap can no longer be read as "scroll to the top"	页面顶部那一条不再把点击当成「滚回顶部」：点「玩家」那一行不会再没反应或者把页面弹回开头

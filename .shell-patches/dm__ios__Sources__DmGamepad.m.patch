@@ -1,25 +1,24 @@
 diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
 --- a/dm/ios/Sources/DmGamepad.m
 +++ b/dm/ios/Sources/DmGamepad.m
-@@ -337,6 +337,11 @@
+@@ -357,6 +357,10 @@
          [_menu addAction:[UIAction actionWithHandler:^(UIAction *a) { (void)a; [weakSelf showMenu]; }] forControlEvents:UIControlEventTouchDown];
          [_menu addAction:[UIAction actionWithHandler:^(UIAction *a) { (void)a; [weakSelf reset]; kbd_reset(); }] forControlEvents:UIControlEventMenuActionTriggered];   // the menu opens: release every key and touch first
          [self addSubview:_menu];
 +        // First-launch layout from the game profile (DM_PAD_LAYOUT, atoi; the profile writes simple / full / touch and the packer turns it
-+        // into 0 / 1 / 2, the order game.py uses). The game-free shell is compiled against the placeholder profile, which asks for full:
-+        // that is the shell's own default, and a profile that sets no key keeps it (upstream's Mac host would compile game.py's default,
-+        // simple, instead -- the one key where the two differ, left as it is on purpose, see HANDOFF 1b). A layout the player picks is
++        // into 0 / 1 / 2, the order game.py uses). Since the layouts were unified (upstream a724b12d) only 2 -- Tap -- means anything: 0 and 1
++        // both start the one touch gamepad. The game-free shell is compiled against the placeholder profile; a layout the player picks is
 +        // saved in NSUserDefaults and takes precedence from then on, which is why the environment only decides the first launch.
          const char *menuMode = getenv("DM_MENU_BUTTON");
          if (menuMode && !strcmp(menuMode, "off")) _menuMode = DmMenuModeOff;
          else if (menuMode && !strcmp(menuMode, "fade")) _menuMode = DmMenuModeFade;
-@@ -344,7 +349,8 @@
+@@ -364,7 +368,8 @@
          _menu.hidden = _menuMode == DmMenuModeOff;   // read once per start: the gear is the only way into the in-game menu, so that menu does not offer this switch
          [self showMenu];
          NSNumber *saved = [NSUserDefaults.standardUserDefaults objectForKey:k_layout_key];
 -        int l = saved ? (int)saved.integerValue : DM_GAME_PAD_LAYOUT;
 +        const char *pad_env = getenv("DM_PAD_LAYOUT");
 +        int l = saved ? (int)saved.integerValue : (pad_env ? atoi(pad_env) : DM_GAME_PAD_LAYOUT);
-         if (l == 2 && dm_opmode() != 0) l = 0;   // Tap only in handheld mode (env.txt's DM_OPMODE may have changed it)
-         _full = l == 1; _tap = l == 2;
+         _tap = l == 2 && dm_opmode() == 0;   // Tap only in handheld mode (env.txt's DM_OPMODE may have changed it)
+         [self applyOpacity];
          [self applyLayout];

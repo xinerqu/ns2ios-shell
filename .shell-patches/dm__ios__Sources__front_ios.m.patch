@@ -1,7 +1,7 @@
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
-@@ -36,6 +36,9 @@
+@@ -37,6 +37,9 @@
  const char *front_ios_device_check(void);   // main.m: why this device cannot run the games (its GPU has no BC textures; NULL = supported)
  bool front_ios_hud_enabled_from_saved_choice(void);   // main.m: the saved choice enabled Metal's HUD at launch
  bool dm_show_launcher(void *view_controller, void (*done)(void));   // Launcher.swift: false = no launcher (no dm/launcher.json, or DM_LAUNCHER=0)
@@ -11,7 +11,7 @@ diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
  void dm_prewarm_upload_schedule(void);
  
  static CAMetalLayer *g_layer;
-@@ -121,6 +124,20 @@
+@@ -122,6 +125,20 @@
  }
  static CGFloat g_picture_aspect = DM_PICTURE_16_9;   // the presented picture's width / height (front_picture_shape); main thread
  static void launcher_done(void) { [g_root startGame]; }
@@ -32,7 +32,7 @@ diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
  @implementation DmRootVC
  - (void)loadView { self.view = [DmRootView new]; }
  - (void)showHint:(NSString *)text {   // why the game cannot start, centered over the black screen
-@@ -144,7 +161,10 @@
+@@ -145,7 +162,10 @@
      front_ios_notify_setup();
      if (!front_ios_boot_ok()) {   // No game files: show a hint and do not start the host
          const char *why = front_ios_boot_message();
@@ -44,7 +44,7 @@ diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
      }
      front_ios_audio_watch();
  #if defined(__IPHONE_27_0)   // compiled only with an SDK that has the scene accessory API
-@@ -168,6 +188,29 @@
+@@ -169,6 +189,29 @@
  }
  #endif
  // The game view, the pad and the frame-rate counter are made once the launcher has set the switches they read (DM_SHOW_FPS, DM_METAL_HUD); the host's loading began at app launch (main.m)
@@ -74,7 +74,7 @@ diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
  - (void)startGame {
      if (self.game) return;
      const char *net = getenv("DM_NETWORK");
-@@ -183,6 +226,7 @@
+@@ -184,6 +227,7 @@
          if (slot > 0 && (mask & (1u << slot))) {
              char num[4]; snprintf(num, sizeof num, "%d", slot + 1);
              setenv("DM_USER", num, 0);
@@ -82,7 +82,7 @@ diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
          }
      }
      front_hud_env();   // apply the Play selection before the device check and game view (GitHub issue #840)
-@@ -220,6 +264,9 @@
+@@ -221,6 +265,9 @@
      [self.view setNeedsLayout]; [self.view layoutIfNeeded];
      UIApplication.sharedApplication.idleTimerDisabled = YES;
      tv_attach();   // a TV connected while the launcher showed
@@ -92,7 +92,7 @@ diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
      front_ios_boot();
  }
  - (void)viewDidLayoutSubviews {
-@@ -262,12 +309,17 @@
+@@ -263,12 +310,17 @@
  - (void)viewDidAppear:(BOOL)a {
      [super viewDidAppear:a];
      if (!front_ios_boot_ok() && front_ios_boot_message() && !self.presentedViewController) {   // a slim build whose game file image is missing or another version (main.m)

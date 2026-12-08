@@ -3,10 +3,10 @@ diff --git a/dm/ios/Sources/LauncherSettings.swift b/dm/ios/Sources/LauncherSett
 +++ b/dm/ios/Sources/LauncherSettings.swift
 @@ -67,10 +67,13 @@
  
-     private static let menuPositionKey = "DmMenuPosition"
+     private static let padPrefKeys = ["DmMenuPosition", "DmPadSwapFace", "DmPadShow", "DmPadScale", "DmPadOpacity"]
      private let defaults: UserDefaults
 +    private let prefix: String   // "game.<title ID>." for an app that holds several games: one game's choices never reach another's
-     private var clearMenuPositionOnApply = false
+     private var clearPadPrefsOnApply = false
  
 -    init(_ settings: [Setting], defaults: UserDefaults = .standard) {
 +    init(_ settings: [Setting], defaults: UserDefaults = .standard, prefix: String = "") {

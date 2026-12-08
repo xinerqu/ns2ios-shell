@@ -3,7 +3,7 @@
 Generated from `dm/games/*/game.tsv` by `dm/tools/supported_list.py` — do not edit by hand.  
 本页由 `dm/tools/supported_list.py` 从 `dm/games/*/game.tsv` 生成，请勿手动修改。
 
-**473 款游戏。** 文件名不重要——打包器从包内容识别游戏，在下表里对上 title ID 就够了。
+**488 款游戏。** 文件名不重要——打包器从包内容识别游戏，在下表里对上 title ID 就够了。
 
 - **IPA 体积** ≈ 你的 NSP/XCI 体积 + 约 16 MB（壳本身）。游戏文件在包里是原样存放的，不再压缩。
 - **首次启动**要编译着色器：打包时只把 Switch 的着色器翻译成 Metal 源码，编译在手机上做（之后有缓存）。几秒到大作几分钟，启动时有进度页。
@@ -84,6 +84,7 @@ Generated from `dm/games/*/game.tsv` by `dm/tools/supported_list.py` — do not 
 | CAPCOM FIGHTING COLLECTION | `01002DD016E50000` | 1.0.5 |  |
 | Captain Toad: Treasure Tracker | `01009BF0072D4000` | 1.4.2 | handheld |
 | CAPTAIN TSUBASA 2: WORLD FIGHTERS | `01009720213B0000` | 1.0.6 | 60 fps |
+| Castlevania Dominus Collection | `0100FA501AF90000` | 1.3.1 |  |
 | Castlevania: Belmont's Curse | `0100BA4026E94000` | 1.1.0 |  |
 | Catherine: Full Body | `0100BF00112C0000` | 1.0.1a |  |
 | Celeste | `01002B30028F6000` | 1.4.1.1 |  |
@@ -110,6 +111,7 @@ Generated from `dm/games/*/game.tsv` by `dm/tools/supported_list.py` — do not 
 | Dead Cells | `0100646009FBE000` | 1.25.0 |  |
 | Demon Slayer -Kimetsu no Yaiba- The Hinokami Chronicles 2 | `0100AD80208A8000` | 2.01 | 60 fps |
 | Devil May Cry 3 Special Edition | `01007B600D5BC000` | 1.0.1 |  |
+| Devil May Cry 5 | `0400CA902660C000` | 1.1.0 |  |
 | Diablo II: Resurrected | `0100726014352000` | 1.0.34.0 |  |
 | Diablo III: Eternal Collection | `01001B300B9BE000` | 2.7.7.92380 |  |
 | Dicevaders | `01000C0029156000` | 1.0.1 | 60 fps |
@@ -135,6 +137,8 @@ Generated from `dm/games/*/game.tsv` by `dm/tools/supported_list.py` — do not 
 | DRAGON QUEST VII Reimagined | `0100A9D01C446000` | 1.2.0 | 60 fps |
 | DRAGON QUEST XI S: Echoes of an Elusive Age – Definitive Edition | `01006C300E9F0000` | 1.0.4 | 60 fps · 暂不支持 |
 | DREDGE | `01008CD0172D6000` | 1.5.3 | 60 fps |
+| Dungeons 4 - Nintendo Switch™ Edition | `0100F7901971C000` | v1.11 | 60 fps |
+| Dungeons of Dreadrock - The Dead King's Secret | `0100DC601B96E000` | 1.07 |  |
 | EA SPORTS FC 27 | `0100C49025D3E000` | 1.8d.310c | 60 fps |
 | ELDEN RING Tarnished Edition | `0400F5802371E000` | 1.0.1 | 60 fps |
 | ENDER LILIES: Quietus of the Knights | `0100CCF012E9A000` | 1.1.5c |  |
@@ -178,8 +182,10 @@ Generated from `dm/games/*/game.tsv` by `dm/tools/supported_list.py` — do not 
 | Hades II | `0100A00019DE0000` | 0.0.126424（也可 1.0.141667） |  |
 | Hand of Fate 2 | `01003620068EA000` | 1.0.5 |  |
 | Hogwarts Legacy | `0100F7E00C70E000` | 1.0.5 | 60 fps |
+| Hogwarts Legacy | `04009570209F8000` | v0 | 60 fps |
 | Hollow Knight | `0100633007D48000` | 1.5.12620 | 60 fps |
 | Hollow Knight: Silksong | `010013C00E930000` | 1.0.30000 | 60 fps |
+| Hollow Knight: Silksong – Nintendo Switch 2 Edition | `040013C00E930000` | 1.0.30000 |  |
 | Horizon Chase 2 | `0100001019F6E000` | 1.6.9 | 60 fps |
 | Hyrule Warriors: Age of Calamity | `01002B00111A2000` | 1.3.0 | 60 fps |
 | Hyrule Warriors: Age of Imprisonment | `04003F40232DE000` | v196608 |  |
@@ -196,11 +202,13 @@ Generated from `dm/games/*/game.tsv` by `dm/tools/supported_list.py` — do not 
 | Kirby and the Forgotten Land – Nintendo Switch 2 Edition + Star-Crossed World | `04004D300C5AE001` | 1.1.0 |  |
 | Kirby Star Allies | `01007E3006DDA000` | 4.0.0a |  |
 | Kirby's Dream Buffet | `0100A8E016236000` | 1.0.0a（也可 1.0.0） |  |
+| Kunitsu-Gami: Path of the Goddess | `04000470212CE000` | 4.1.0 |  |
 | L.A. Noire | `0100830004FB6000` | 1.2 | 60 fps |
 | LEGO Harry Potter Collection | `010052A00B5D2000` | 1.0.1 |  |
 | LEGO® CITY UNDERCOVER | `01003A30012C0000` | 1.0.2 | 60 fps |
 | LEGO® MARVEL Super Heroes | `01006F600FFC8000` | 1.0.1 | 60 fps |
 | LEGO® Star Wars™: The Skywalker Saga | `010042D00D900000` | 1.10.0 | 60 fps |
+| LEGO® Voyagers | `01005B901F8EE000` | 1.1.0 |  |
 | Library Of Ruina | `0100E7A019246000` | 1.03 |  |
 | Little Nightmares | `01002FC00412C000` | 1.0.4 |  |
 | Little Nightmares II | `010097100EDD6000` | 1.4 | 60 fps |
@@ -218,6 +226,7 @@ Generated from `dm/games/*/game.tsv` by `dm/tools/supported_list.py` — do not 
 | Mario Strikers: Battle League | `010019401051C000` | 1.3.2 |  |
 | Mario Tennis Fever | `0400D4201C6EA000` | v327680 |  |
 | Mario vs. Donkey Kong | `0100B99019412000` | 1.0.1 |  |
+| MARVEL Cosmic Invasion | `010059D020C26000` | 1.10 | 需抓一次 |
 | Mega Man Legacy Collection | `01002D4007AE0000` | 1.0.3 |  |
 | METAL GEAR SOLID: Peace Walker - Master Collection Version | `010099801C4FA000` | 1.3.0 | 暂不支持（多程序合集） |
 | METAL GEAR SOLID: Peace Walker - Master Collection Version (Japan) | `0100C6F01C4F8000` | 1.3.0 | 暂不支持（多程序合集） |
@@ -265,6 +274,7 @@ Generated from `dm/games/*/game.tsv` by `dm/tools/supported_list.py` — do not 
 | OCTOPATH TRAVELER 0 | `01005270232F2000` | 1.0.5 | 60 fps |
 | OCTOPATH TRAVELER II | `0100A3501946E000` | 1.1.1 | 60 fps |
 | Opus Magnum: Complete Edition | `0100BE1025DA8000` | 1.4.1 |  |
+| OPUS: The Day We Found Earth | `010049C0075F0000` | 3.1.0 |  |
 | Orbitals | `040032B023CA4000` | 1.1.2.0 | 60 fps |
 | Ori and the Blind Forest: Definitive Edition | `010061D00DB74000` | 1.0.2 |  |
 | Ori and the Will of the Wisps | `01008DD013200000` | 1.2.1 |  |
@@ -295,9 +305,9 @@ Generated from `dm/games/*/game.tsv` by `dm/tools/supported_list.py` — do not 
 | Pokémon Legends: Arceus | `01001F5010DFA000` | 1.1.1 |  |
 | Pokémon Legends: Z-A | `0100F43008C44000` | 2.0.2 |  |
 | Pokémon Scarlet | `0100A3D008C5C000` | 1.0.0 |  |
-| Pokémon Shield | `01008DB008C2C000` | 1.3.2 |  |
+| Pokémon Shield | `01008DB008C2C000` | 1.3.2 | 60 fps |
 | Pokémon Shining Pearl | `010018E011D92000` | 1.3.0 | 60 fps |
-| Pokémon Sword | `0100ABF008968000` | 1.3.2 |  |
+| Pokémon Sword | `0100ABF008968000` | 1.3.2 | 60 fps |
 | Pokémon Violet | `01008F6008C5E000` | 1.0.0 |  |
 | Pokémon: Let's Go, Eevee! | `0100187003A36000` | 1.0.2 |  |
 | Pokémon: Let's Go, Pikachu! | `010003F003A34000` | 1.0.2 |  |
@@ -305,6 +315,7 @@ Generated from `dm/games/*/game.tsv` by `dm/tools/supported_list.py` — do not 
 | Portal 2 | `0100ABD01785C000` | 1.0.3 |  |
 | PRAGMATA | `0400C76024710000` | v196608 |  |
 | Princess Peach: Showtime! | `01007A3009184000` | 1.0.0 | 60 fps |
+| R-Type Tactics I • II Cosmos | `01003A8019D74000` | 1.0.11 |  |
 | Raging Loop | `010020400E1C2000` | 1.0.0 |  |
 | Rayman Legends: Definitive Edition | `01005FF002E2A000` | 1.2 |  |
 | Re:ZERO -Starting Life in Another World- The Prophecy of the Throne | `01000B20117B8000` | 1.0.0 |  |
@@ -313,6 +324,7 @@ Generated from `dm/games/*/game.tsv` by `dm/tools/supported_list.py` — do not 
 | Red Dead Redemption: Nintendo Switch 2 Edition | `040000B0196AA000` | v458752 |  |
 | Resident Evil | `010050F00BC1A000` | 1.0.0 |  |
 | Resident Evil 4 | `0400569027BF4000` | v131072 |  |
+| Resident Evil 7 Biohazard Gold Edition | `0400101024F7A000` | ? |  |
 | Return of the Obra Dinn | `010032E00E6E2000` | 1.0.1 |  |
 | Rhythm Heaven Groove | `0100D9F01D474000` | 1.0.0 | handheld |
 | Risk of Rain | `0100AAA00ACBE000` | 1.0.3 |  |
@@ -412,6 +424,7 @@ Generated from `dm/games/*/game.tsv` by `dm/tools/supported_list.py` — do not 
 | Tetris® Forever | `0100FAA020246000` | 1.0.7 |  |
 | The Binding of Isaac: Rebirth | `01009BC00C38A000` | 1.0 |  |
 | The Elder Scrolls V: Skyrim | `01000A10041EA000` | 1.1.404.0 | 60 fps |
+| The Elder Scrolls V: Skyrim Anniversary Edition | `04008C6024BB4000` | 1.7.86.0 |  |
 | The Game Of Life 2 | `0100B620139D8000` | 1.0.2 |  |
 | the Game Of Life for Nintendo Switch | `010012B020FDA000` | 1.1.1 | 60 fps |
 | The Great Ace Attorney Chronicles | `010036E00FB20000` | 1.0.0 |  |
@@ -437,6 +450,8 @@ Generated from `dm/games/*/game.tsv` by `dm/tools/supported_list.py` — do not 
 | Tomb Raider I-III Remastered Starring Lara Croft | `010024601BB16000` | 1.1.4 |  |
 | Tomb Raider: Definitive Edition | `0100092021C80000` | 1.0.4 | 60 fps |
 | Tomodachi Life: Living the Dream | `010051F0207B2000` | 1.0.2 | 60 fps |
+| Tony Hawk's™ Pro Skater™ 3 + 4 | `01000AD01F94A000` | 1.07 | 60 fps |
+| Tony Hawk’s™ Pro Skater™ 1 + 2 | `0100CC00102B4000` | 1.0.3 | 60 fps |
 | Trails in the Sky 1st Chapter | `01002C9022770000` | 1.0.6 |  |
 | Trails in the Sky 1st Chapter (Asia) | `01001E9023920000` | 1.0.6.1 |  |
 | Trails in the Sky 2nd Chapter | `01007A2027548000` | 1.0.4 |  |
